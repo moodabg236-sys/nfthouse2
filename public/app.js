@@ -106,7 +106,7 @@ function openDesk(page){
  const artList='<div class=strip><h2>My artwork</h2>'+(page==='Studio'&&art.length>3?btn('View all','allArt()',''):'')+'</div><div class=portfolio>'+art.slice(0,page==='Studio'?3:500).map(r=>'<a target=_blank rel=noopener href="/api/image/'+r.id+'"><img loading=lazy src="/api/image/'+r.id+'" alt="'+esc(r.title)+'"><span class=badge>'+r.state+'</span><h3>'+esc(r.title)+'</h3>'+sub(cash(r.amount))+'</a>').join('')+'</div>'
  const empty='<div class=box><h3>Start your collection</h3>'+sub('Upload a JPG or PNG you own and set your asking price.')+'</div>'
  const history='<h2>Recent activity</h2><div class=box>'+recent(5)+'</div>'
- const network='<h2>Deposit details</h2><div class=box>'+line('Network',esc(c.network))+line('House ID',esc(c.address))+btn('Request credits','deposit()','')+'</div>'
+ const network='<h2>Deposit details</h2><div class=box>'+line('Network',esc(c.network))+line('House ID',esc(c.address))+mockQR(c.address)+btn('Request credits','deposit()','')+'</div>'
  let main=walletBox+artList+(art.length?'':empty)+listingCost,side=network+history
  if(page==='Artworks'){main=listingCost+'<input type=search placeholder="Search my artwork" aria-label="Search my artwork" oninput="findMine(this.value)">'+artList+(art.length?'':empty);side=history}
  if(page==='Wallet'){main=walletBox+'<div class=box>'+walletStats()+btn('Request withdrawal','withdraw()','')+'</div><h2>Requests</h2><div class=box>'+(s.items.filter(r=>r.kind!=='Art').map(row).join('')||sub('No requests yet.'))+'</div>';side=network+history}
@@ -138,7 +138,7 @@ async function copyWallet(){
  catch{$('address').select();$('copied').textContent='Press and hold the ID to copy.'}
 }
 function deposit(){
- pop('Deposit credits',line('Network',esc(s.cfg.network))+line('Per credit',usd(1))+
+ pop('Deposit credits',mockQR(s.cfg.address)+line('Network',esc(s.cfg.network))+line('Per credit',usd(1))+
  '<label>Deposit wallet ID<input id=address readonly value="'+esc(s.user.address)+'"></label>'+btn('Copy wallet ID','copyWallet()','')+
  '<div id=copied role=status></div><p>Enter the amount to deposit into this wallet and submit it for approval. Credits appear after the House approves your request. This ID only works here. Never send cryptocurrency.</p>'+amount('Credits')+btn('Request deposit')+btn('Back to wallet','wallet()',''),d=>send('Deposit',{...d,address:s.user.address,cents:s.cfg.cents},wallet))
 }

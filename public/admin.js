@@ -109,10 +109,44 @@ function settings(){
  '<small id=listingQuote></small><h3>Withdrawal fee</h3><label>Charge<select name=mode><option value=Flat>Flat fee in credits</option><option value=Percent>Percentage</option></select></label>'+
  '<label><span id=unit></span><input name=fee required type=number min=0 inputmode=decimal></label><small id=example></small>'+
  '<label><input type=checkbox name=paused '+(data.paused?'checked':'')+'> Pause artist registration</label><button class=on>Save settings</button></form>'+
- '<details class=box><summary>Internal deposit details</summary><form id=details>'+
- field('House network','network','pattern="House .+" maxlength=30 value="'+esc(c.network)+'"')+
- field('Shared House ID','address','pattern="HOUSE-.{3,24}" maxlength=30 value="'+esc(c.address)+'"')+
- '<small>Use a House name and HOUSE- ID. This system cannot receive crypto.</small><button class=on>Save internal details</button></form></details>'
+ '<form id=details><h3>Shared mock wallet</h3><label>Network<select name=network>'+[...new Set(['House Ethereum mock','House Sepolia mock','House internal',c.network])].map(n=>'<option>'+esc(n)+'</option>').join('')+'</select></label>'+
+ field('Mock address','address','maxlength=30 autocomplete=off autocapitalize=characters value="'+esc(c.address)+'"')+
+ '<small>Use HOUSE- followed by 3–24 uppercase letters, digits or hyphens. Example: HOUSE-ETH-2048.</small>'+
+ '<label>Upload QR image<input type=file id=qrfile accept="image/png,image/jpeg"></label><small>Use a QR containing only a HOUSE- ID. Uploading fills in the address. The app saves its text and redraws the QR for all artists. The original image stays on your device.</small><div role=status id=qrstatus></div><div id=qrpreview></div><button class=on id=savewallet>Save wallet details</button></form>'
+ const address=$('details').elements.address
+ $('details').elements.network.value=c.network
+ function previewQR(){
+  const code=mockQR(address.value)
+  $('qrpreview').innerHTML=code
+  $('savewallet').disabled=!code
+  $('qrstatus').textContent=code?'':'Enter a valid HOUSE- ID.'
+ }
+ previewQR()
+ address.oninput=()=>{address.value=address.value.toUpperCase();$('qrfile').value='';previewQR()}
+ $('qrfile').onchange=async event=>{
+  const file=event.target.files[0]
+  if(!file)return
+  const save=$('savewallet'),status=$('qrstatus')
+  save.disabled=true;address.readOnly=true;event.target.disabled=true
+  status.textContent='Reading QR…'
+  try{
+   if(!['image/jpeg','image/png'].includes(file.type)||file.size>4000000)throw Error('Choose a PNG or JPG under 4 MB.')
+   const image=await createImageBitmap(file)
+   const ratio=Math.min(1,1200/Math.max(image.width,image.height))
+   const canvas=document.createElement('canvas')
+   canvas.width=Math.max(1,Math.round(image.width*ratio));canvas.height=Math.max(1,Math.round(image.height*ratio))
+   const ctx=canvas.getContext('2d')
+   ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height)
+   ctx.drawImage(image,0,0,canvas.width,canvas.height);image.close()
+   const code=jsQR(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height)
+   if(!code)throw Error('Could not read the QR. Choose a clearer image.')
+   if(!mockQR(code.data))throw Error('Only HOUSE- IDs are accepted. No crypto addresses or links.')
+   if(!address.isConnected)return
+   address.value=code.data;previewQR()
+   status.textContent='QR imported. Check the ID and save.'
+  }catch(err){status.textContent=err.message;address.value='';if(address.isConnected)$('qrpreview').innerHTML=''}
+  finally{address.readOnly=false;event.target.disabled=false}
+ }
  const f=$('entry'),e=f.elements
  const values={Flat:'0',Percent:'0'}
  values[c.mode]=String(c.fee/(c.mode==='Flat'?1e6:100))
@@ -140,6 +174,7 @@ function settings(){
  bind('settings',{label:c.label})
  $('details').onsubmit=event=>{
   event.preventDefault()
+  if($('savewallet').disabled||!mockQR(address.value))return
   run('settings',{...Object.fromEntries(new FormData(event.target)),label:c.label,mode:c.mode,gas:c.gas/1e6,fee:c.fee/(c.mode==='Flat'?1e6:100),paused:data.paused?'on':''})
  }
 }
