@@ -101,10 +101,47 @@ function adjust(i){
 }
 function settings(){
  const c=data.cfg
- $('panel').innerHTML='<form id=entry><h3>Credit pricing</h3>'+field('USD per credit','rate','type=number min=0.01 max=99999.99 step=0.01 value='+c.cents/100+' oninput="previewPrice(this)"')+'<small id=preview></small><p>Display estimate only. Existing credit balances stay the same.</p><h3>Shared deposit details</h3>'+field('Internal network','network','maxlength=30 value="'+esc(c.network)+'"')+field('House deposit ID','address','maxlength=30 value="'+esc(c.address)+'"')+'<small>Use a name beginning with House and an ID beginning with HOUSE-. These details appear for every artist.</small><h3>Access and fees</h3><label><input type=checkbox name=paused '+(data.paused?'checked':'')+'> Pause artist registration</label>'+field('Listing fee in credits','gas','type=number min=0 step=0.000001 value='+c.gas/1e6)+'<label>Withdrawal fee type<select name=mode><option>Percent</option><option>Flat</option></select></label>'+field('Percentage or flat credits','fee','type=number min=0 step=0.000001 value='+c.fee/(c.mode==='Flat'?1e6:100))+'<button class=on>Save settings</button></form>'
- $('entry').elements.mode.value=c.mode
- previewPrice($('entry').elements.rate)
+ const dec='type=number inputmode=decimal max=999999.999999 min=0 step=0.000001 value='
+ $('panel').innerHTML='<form id=entry><h3>Credit pricing</h3>'+
+ field('USD estimate per credit','rate','type=number inputmode=decimal min=0.01 max=99999.99 step=0.01 value='+c.cents/100)+
+ '<small id=preview></small><p>Fictional credits only. Updating the estimate leaves all balances unchanged.</p>'+
+ '<h3>Listing fee</h3>'+field('Flat credits per artwork','gas',dec+c.gas/1e6)+
+ '<small id=listingQuote></small><h3>Withdrawal fee</h3><label>Charge<select name=mode><option value=Flat>Flat fee in credits</option><option value=Percent>Percentage</option></select></label>'+
+ '<label><span id=unit></span><input name=fee required type=number min=0 inputmode=decimal></label><small id=example></small>'+
+ '<label><input type=checkbox name=paused '+(data.paused?'checked':'')+'> Pause artist registration</label><button class=on>Save settings</button></form>'+
+ '<details class=box><summary>Internal deposit details</summary><form id=details>'+
+ field('House network','network','pattern="House .+" maxlength=30 value="'+esc(c.network)+'"')+
+ field('Shared House ID','address','pattern="HOUSE-.{3,24}" maxlength=30 value="'+esc(c.address)+'"')+
+ '<small>Use a House name and HOUSE- ID. This system cannot receive crypto.</small><button class=on>Save internal details</button></form></details>'
+ const f=$('entry'),e=f.elements
+ const values={Flat:'0',Percent:'0'}
+ values[c.mode]=String(c.fee/(c.mode==='Flat'?1e6:100))
+ e.mode.value=c.mode
+ function preview(){
+  const rate=Math.round(e.rate.value*100),flat=e.mode.value==='Flat',fee=Number(e.fee.value)
+  $('preview').textContent=e.rate.validity.valid?'10 credits ≈ '+Desk.price({cents:rate},10):'Enter a positive USD estimate.'
+  $('listingQuote').textContent=e.rate.validity.valid&&e.gas.validity.valid?'Per listing ≈ '+Desk.price({cents:rate},Number(e.gas.value))+' · Enter 0 for free listings.':''
+  const amount=flat?Math.max(100,Math.ceil(fee*2)):100
+  const net=flat?amount-fee:amount*(1-fee/100)
+  $('example').textContent=e.fee.validity.valid?'Example · '+amount+' credits requested → '+credit(Math.round(net*1e6))+' after fees.':'Check the withdrawal fee.'
+ }
+ function mode(){
+  const flat=e.mode.value==='Flat'
+  $('unit').textContent=flat?'Flat fee in credits':'Fee percentage (%)'
+  e.fee.max=flat?'999999.999999':'99.99'
+  e.fee.step=flat?'0.000001':'0.01'
+  e.fee.value=values[e.mode.value]
+  preview()
+ }
+ e.mode.onchange=mode
+ e.fee.oninput=()=>{values[e.mode.value]=e.fee.value}
+ f.oninput=preview
+ mode()
  bind('settings',{label:c.label})
+ $('details').onsubmit=event=>{
+  event.preventDefault()
+  run('settings',{...Object.fromEntries(new FormData(event.target)),label:c.label,mode:c.mode,gas:c.gas/1e6,fee:c.fee/(c.mode==='Flat'?1e6:100),paused:data.paused?'on':''})
+ }
 }
 function downloadRows(){
  const link=document.createElement('a')
@@ -113,4 +150,3 @@ function downloadRows(){
 }
 run()
 
-function previewPrice(input){$('preview').textContent=input.validity.valid?'10 credits ≈ '+Desk.price({cents:Math.round(input.value*100)},10):'Enter a positive dollar value.'}

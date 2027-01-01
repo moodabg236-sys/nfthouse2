@@ -120,6 +120,9 @@ function allArt(){openDesk('Artworks')}
 async function syncDesk(){try{await refresh();if(!s.user)return home();openDesk($('office').dataset.page)}catch(e){error(e)}}
 function listing(){
  if(!s.user)return join();if(s.user.admin)return studio()
+ if(s.user.balance<s.cfg.gas){
+  return pop('Low credit balance',line('Listing fee',cash(s.cfg.gas))+line('Available',cash(s.user.balance))+line('Shortfall',cash(s.cfg.gas-s.user.balance))+'<p>This fee uses fictional House credits. No Ethereum contract is started. No artwork was submitted or credits deducted.</p>'+btn('Check balance again','checkListing()')+btn('Back to studio','studio()',''))
+ }
  pop('List artwork',balance()+field('Title','title','maxlength=65')+file+amount('Asking price in credits')+'<p>Listing fee · '+cash(s.cfg.gas)+' ('+usd(s.cfg.gas/1e6)+') deducted on submission. No blockchain minting or refund on decline.</p><label><input required name=rights type=checkbox style="display:inline;width:auto"> I own this artwork and allow public display.</label>'+btn('Submit artwork'),d=>send('Art',{...d,quote:s.cfg.gas,cents:s.cfg.cents}))
 }
 const labels=['Virtual ETH wallet','Virtual bank · Nigeria','Virtual bank · Ghana'];
@@ -148,3 +151,5 @@ function withdraw(){
 }
 m.addEventListener('input',e=>{if(e.target.name==='amount'&&$('quote'))$('quote').textContent=e.target.value?'Estimate · '+usd(Number(e.target.value)):''})
 s.works=[...collection];render();refresh().then(()=>{if(s.user&&!s.user.admin)studio()}).catch(error)
+
+async function checkListing(){try{await refresh();listing()}catch(e){error(e)}}
