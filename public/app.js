@@ -3,20 +3,25 @@ const $=id=>document.getElementById(id),m=$('modal'),esc=v=>String(v).replaceAll
 function pop(title,html,fn){m.innerHTML='<div class=row><h2>'+title+'</h2><button class=close aria-label="Close" onclick="modal.close()">×</button></div>'+(fn?'<form id=form>'+html+'<div class=error role=alert id=err></div></form>':html);if(fn)$('form').onsubmit=e=>{e.preventDefault();fn(Object.fromEntries(new FormData(e.target)))};if(!m.open)m.showModal();m.scrollTop=0}
 const btn=(title,action='',style='dark')=>'<button class="pill full '+style+'" '+(action?'type=button onclick="'+action+'"':'type=submit')+'>'+title+'</button>',field=(title,key,attr='')=>'<label>'+title+'<input required name="'+key+'" '+attr+'></label>',amount=(title='Amount in ETH')=>field(title,'amount','type=number min=0.000001 step=0.000001 max=999999.999999 ')+'<div id=quote class=muted></div>',select=(title,key,values,attr='')=>'<label>'+title+'<select name="'+key+'" '+attr+'>'+values.map(v=>'<option>'+v+'</option>').join('')+'</select></label>',line=(l,r)=>'<div class="line row"><div>'+l+'</div>'+r+'</div>',sub=t=>'<div class=muted>'+t+'</div>',catalog=()=>s.works,id=w=>s.works.indexOf(w),pic=w=>'<img loading=lazy src="'+w.img+'" alt="'+esc(w.t)+'">'
 const collection=[
- [9,'Clover','Nori Vale',2.4],
- [0,'In Full Bloom','Amara Okafor',2.45],
- [10,'Saltwater','Rio Alba',1.75],
- [11,'Kickflip','Juno Lee',1.2],
- [12,'Prism Petals','Mina West',3.1],
- [6,'Mint Frequency','Kai Mori',2.6],
- [1,'Quiet Distance','Leo Park',1.25],
- [4,'Violet Vandal','Nova K',3.75],
- [2,'Liquid Form','Inès Morel',3.2],
- [5,'Orbit Kid','Tomi Gray',1.2],
- [3,'Tidal Memory','Jade Ellis',1.8],
- [7,'Fuzz Club','Luna Fox',1.85],
- [8,'Afterglow','Ife James',3.05]
-].map(([image,t,a,p],i)=>({t,a,p,img:image+'.jpg',illustration:true,address:'House collection',ref:['0xcec2…7056', '0x4430…a954', '0x132c…0392', '0x6872…c747', '0x780b…7207', '0x8484…3dac', '0x2766…7f09', '0x9855…db63', '0x1505…e2b8', '0x7d39…41b6', '0xe6e0…132d', '0xbf68…7c17', '0xecd1…ebf7'][i]}))
+ [9,'Clover','Nori Vale',7500],
+ [0,'In Full Bloom','Amara Okafor',128000],
+ [10,'Saltwater','Rio Alba',24500],
+ [11,'Kickflip','Juno Lee',86000],
+ [12,'Prism Petals','Mina West',310000],
+ [6,'Mint Frequency','Kai Mori',54000],
+ [1,'Quiet Distance','Leo Park',175000],
+ [4,'Violet Vandal','Nova K',625000],
+ [2,'Liquid Form','Inès Morel',480000],
+ [5,'Orbit Kid','Tomi Gray',96000],
+ [3,'Tidal Memory','Jade Ellis',210000],
+ [7,'Fuzz Club','Luna Fox',335000],
+ [8,'Afterglow','Ife James',790000],
+ [13,'Pomegranate Table','Elena Voss',1125000],
+ [14,'Marble Portrait','Soren Adeyemi',1800000],
+ [15,'Harbor at Dawn','Calla Brennan',415000],
+ [16,'Ochre Current','Mina Solis',950000],
+ [17,'Indigo Loom','Priya Raman',158000]
+].map(([image,t,a,usd],i)=>({t,a,usd,p:usd,img:image+'.jpg',illustration:true,address:'House collection',ref:['0xcec2…7056', '0x4430…a954', '0x132c…0392', '0x6872…c747', '0x780b…7207', '0x8484…3dac', '0x2766…7f09', '0x9855…db63', '0x1505…e2b8', '0x7d39…41b6', '0xe6e0…132d', '0xbf68…7c17', '0xecd1…ebf7', '0xa91f…4c20', '0x5b18…e773', '0x2d64…91af', '0xf0c3…18b6', '0x7e55…d904'][i]}))
 const paths={search:'M17 17l5 5M19 10.5a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0',home:'M3 10L12 2l9 8v10q0 2-2 2h-4v-8H9v8H5q-2 0-2-2z',plus:'M12 4v16M4 12h16',menu:'M2 6h20M2 12h20M2 18h20',user:'M17 7a5 5 0 1 1-10 0 5 5 0 1 1 10 0M3 22q0-7 9-7t9 7',wallet:'M18 7V3L4 6Q2 6 2 9v10q0 2 2 2h16q2 0 2-2V9q0-2-2-2H3m19 5h-6v4h6',heart:'M12 21 3 12C-2 4 7 0 12 6c5-6 14-2 9 6z',prev:'M15 6l-6 6 6 6',next:'M9 6l6 6-6 6'}
 const icon=n=>'<svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="'+paths[n]+'"/></svg>',coin='<span class=diamond><svg viewBox="0 0 16 26" fill="currentColor"><path d="M8 0L0 13l8 5 8-5zM0 15l8 11 8-11-8 5z"/><path fill="#0005" d="M8 0v18l8-5zM8 20v6l8-11z"/></svg></span>',spark=c=>'<svg class="spark '+c+'" viewBox="0 0 40 50" fill="currentColor"><path d="M20 0Q22 23 40 25Q22 27 20 50Q18 27 0 25Q18 23 20 0"/></svg>'
 document.querySelectorAll('[data-icon]').forEach(el=>el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon)))
@@ -26,14 +31,14 @@ function heart(w){return '<button class=heart aria-label="Favorite '+esc(w.t)+'"
 function render(){
 $('signup').innerText=s.joined?'Studio':'Sign up'
 let w=collection[slide]
-$('feature').innerHTML='<div class=poster>'+pic(w)+'</div>'+'<button class=ticket onclick="detail('+id(w)+')"><strong>'+esc(w.t)+'</strong>'+sub('by '+esc(w.a))+'<b>$'+Number(w.p).toFixed(2)+' · '+round(w.p)+' ETH</b></button><div class=controls><button aria-label=Previous onclick="move(-1)">'+icon('prev')+'</button>'+'<button aria-label=Next onclick="move(1)">'+icon('next')+'</button></div>'
-$('cards').innerHTML=(expanded?catalog():catalog().filter(item=>item!==collection[0]).slice(0,8)).map(w=>'<article class=tile><button class=card onclick="detail('+id(w)+')">'+pic(w)+'<div class=meta><h3>'+esc(w.t)+'</h3>'+sub('by '+esc(w.a))+'<div class=row><b>'+(w.dollars!=null?contractWorth(w.p*1e6,w.dollars):('$'+Number(w.p).toFixed(2)+' · '+round(w.p)+' ETH'))+'</b></div>'+sub(w.ref?'Collection · '+w.ref:esc(w.address))+'</div></button>'+heart(w)+'</article>').join('')
+$('feature').innerHTML='<div class=poster>'+pic(w)+'</div>'+'<button class=ticket onclick="detail('+id(w)+')"><strong>'+esc(w.t)+'</strong>'+sub('by '+esc(w.a))+'<b>'+houseWorth(w)+'</b></button><div class=controls><button aria-label=Previous onclick="move(-1)">'+icon('prev')+'</button>'+'<button aria-label=Next onclick="move(1)">'+icon('next')+'</button></div>'
+$('cards').innerHTML=(expanded?catalog():catalog().filter(item=>item!==collection[0]).slice(0,8)).map(w=>'<article class=tile><button class=card onclick="detail('+id(w)+')">'+pic(w)+'<div class=meta><h3>'+esc(w.t)+'</h3>'+sub('by '+esc(w.a))+'<div class=row><b>'+houseWorth(w)+'</b></div>'+sub(w.ref?'Collection · '+w.ref:esc(w.address))+'</div></button>'+heart(w)+'</article>').join('')
 document.querySelector('#collection h2').innerText=expanded?'House collection':'Collection'
 document.querySelector('.all').innerText=expanded?'Show less':'View all'
 }
 function searchArt(fav=false){
 pop(fav?'Favorites':'Search art','<input id=query aria-label="Search title or artist" placeholder="Search title or artist" type=search><div id=results></div>')
-let show=()=>{$('results').innerHTML=catalog().filter(w=>(!fav||w.liked)&&(w.t+' '+w.a).toLowerCase().includes($('query').value.toLowerCase())).map(w=>'<div class="line row"><button class=result onclick="detail('+id(w)+')">'+pic(w)+esc(w.t)+sub(esc(w.a)+' · '+(w.dollars!=null?contractWorth(w.p*1e6,w.dollars):('$'+Number(w.p).toFixed(2)+' · '+round(w.p)+' ETH')))+'</button></div>').join('')||'<p>'+(fav?'Tap the heart on a work to save it here.':'No matching artwork.')+'</p>'}
+let show=()=>{$('results').innerHTML=catalog().filter(w=>(!fav||w.liked)&&(w.t+' '+w.a).toLowerCase().includes($('query').value.toLowerCase())).map(w=>'<div class="line row"><button class=result onclick="detail('+id(w)+')">'+pic(w)+esc(w.t)+sub(esc(w.a)+' · '+houseWorth(w))+'</button></div>').join('')||'<p>'+(fav?'Tap the heart on a work to save it here.':'No matching artwork.')+'</p>'}
 $('query').oninput=show;show();if(!fav)$('query').focus()
 }
 function move(n){slide=(slide+n+collection.length)%collection.length;render()}
@@ -81,7 +86,7 @@ function menu(){
 function guide(){pop('How it works','<h3>Artist account</h3><p>Create an artist account, then deposit to the Ethereum address in Wallet. Those funds cover the listing fee and cannot be withdrawn.</p><h3>List artwork</h3><p>Each artwork needs a title, description, clear photo, completion date, dollar price, Ethereum worth, and whether you are the original owner or a reseller. One listing fee covers every artwork in the same order. A later order requires a new fee.</p><h3>Private smart contract</h3><p>Once the listing fee is paid, the artwork is securely entered into a private smart contract. NFT Art House purchases the work and controls full ownership of the artwork, NFT, and its use.</p><h3>Contract proceeds</h3><p>Paid contract amounts are recorded in USD with the equivalent ETH worth. Only those listed-artwork contract proceeds can be withdrawn.</p>'+btn('Open studio','studio()'))}
 function detail(i){
  const w=s.works[i];
- const price=w.dollars!=null?contractWorth(w.p*1e6,w.dollars):(w.illustration?('$'+Number(w.p).toFixed(2)+' · '+round(w.p)+' ETH'):contractWorth(w.p*1e6))
+ const price=houseWorth(w)
  pop(esc(w.t),pic(w).replace('<img','<img class=detail')+line('Artist',esc(w.a))+line('Contract amount',price)+sub(esc(w.address))+(w.ref?line('Collection reference',w.ref):'')+btn(w.liked?'Remove from favorites':'Save to favorites','favorite('+i+');detail('+i+')'))
 }
 function historyView(){pop('Contract sales',s.works.map((w,i)=>w.purchased?line(esc(w.t)+sub(esc(w.address)),'<button onclick="detail('+i+')">'+contractWorth(w.p*1e6,w.dollars)+'</button>'):'').join('')||'<p>No contract sales yet.</p>')}
@@ -91,7 +96,16 @@ const contractWorth=(ethUnits,dollarCents)=>{
  const usdAmount=dollarCents!=null?Number(dollarCents)/100:ethAmount*(Number(s.cfg?.ethUsd)||0)
  return usdAmount.toLocaleString('en-US',{style:'currency',currency:'USD'})+' · '+ethAmount.toLocaleString('en-US',{maximumFractionDigits:6})+' ETH'
 }
-const file=field('JPG or PNG · up to 4 MB','photo','type=file accept="image/jpeg,image/png"');
+const houseWorth=w=>{
+ if(!w.illustration)return w.dollars!=null?contractWorth(w.p*1e6,w.dollars):contractWorth(w.p*1e6)
+ const dollars=Number(w.usd)
+ const rate=Number(s.cfg?.ethUsd)||0
+ const usdText=dollars.toLocaleString('en-US',{style:'currency',currency:'USD'})
+ if(!(rate>0))return usdText
+ return usdText+' · '+(dollars/rate).toLocaleString('en-US',{maximumFractionDigits:6})+' ETH'
+}
+const ART_PHOTO_MAX=99000000,ART_ORDER_MAX=99500000
+const file=field('JPG or PNG · up to 99 MB','photo','type=file accept="image/jpeg,image/png"');
 function row(r,i){
  const media=(r.kind==='Withdrawal'||(r.kind==='Deposit'&&/^(HOUSE-|0x)/i.test(r.title)))?'':'<a target=_blank rel=noopener href="/api/image/'+r.id+'"><img alt="View upload" src="/api/image/'+r.id+'"></a>';
  const value=r.kind==='Art'||r.kind==='Withdrawal'?contractWorth(r.amount,r.dollars)+(r.kind==='Withdrawal'?' · Net '+contractWorth(r.amount-r.fee):''):cash(r.amount)
@@ -138,7 +152,7 @@ function artworkBlock(i){
  return '<div class=work data-work="'+i+'"><h3>Artwork '+(i+1)+'</h3>'+
  field('Title','title'+i,'maxlength=65')+
  '<label>Description<textarea required name="description'+i+'" maxlength=500 rows=3></textarea></label>'+
- field('Clear photo of the artwork · JPG or PNG · up to 4 MB','photo'+i,'type=file accept="image/jpeg,image/png"')+
+ field('Clear photo of the artwork · JPG or PNG · up to 99 MB','photo'+i,'type=file accept="image/jpeg,image/png"')+
  field('Date the original painting or artwork was completed','completed'+i,'type=date max="'+today+'"')+
  field('Asking price in dollars','dollars'+i,'type=number min=0.01 step=0.01 max=999999.99 inputmode=decimal')+
  '<div class="muted eth-worth" data-eth="'+i+'">'+ethWorth('')+'</div>'+
@@ -184,10 +198,21 @@ function removeArtwork(i){
  })
  $('count').value=String(listingCount)
 }
+function checkListingPhotos(form){
+ let total=0
+ for(const input of form.querySelectorAll('input[type=file]')){
+  const photo=input.files[0]
+  if(!photo)continue
+  if(!['image/jpeg','image/png'].includes(photo.type)||photo.size>ART_PHOTO_MAX)throw Error('Upload a clear JPG or PNG photo of each artwork, up to 99 MB.')
+  total+=photo.size
+ }
+ if(total>ART_ORDER_MAX)throw Error('Keep this listing order under 99.5 MB in total.')
+}
 async function submitListing(form){
  if(busy)return
  busy=true
  try{
+  checkListingPhotos(form)
   const body=new FormData(form)
   body.set('count',String(listingCount))
   body.set('quote',String(s.cfg.gas))
@@ -237,6 +262,11 @@ m.addEventListener('input',e=>{
  if(/^dollars\d+$/.test(e.target.name)){
   const box=document.querySelector('[data-eth="'+e.target.name.slice(7)+'"]')
   if(box)box.textContent=ethWorth(e.target.value)
+ }
+})
+m.addEventListener('change',e=>{
+ if(e.target.type==='file'&&/^photo\d+$/.test(e.target.name)&&e.target.files[0]){
+  try{checkListingPhotos(e.target.form)}catch(err){error(err);e.target.value=''}
  }
 })
 s.works=[...collection];render();refresh().then(()=>{if(s.user&&!s.user.admin)studio()}).catch(error)

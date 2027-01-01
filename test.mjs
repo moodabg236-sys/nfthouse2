@@ -179,5 +179,18 @@ try{
  assert.equal(adminArt.dollars,Math.round(2*liveCents));
  assert.equal(adminArt.amount,Math.round(Math.round(2*liveCents)*1e6/liveCents));
  assert.equal(adminArt.description,'Oil on canvas, evening harbor.');
+ const jpegHead=readFileSync('public/10.jpg');
+ const midBytes=new Uint8Array(6000000);midBytes.set(jpegHead.subarray(0,3));
+ const midPhoto=new File([midBytes],'harbor.jpg',{type:'image/jpeg'});
+ await b('Deposit',{amount:200,address:eth});
+ const midFund=(await a('state')).items.find(r=>r.kind==='Deposit'&&r.state==='Pending');
+ await a('review',{id:midFund.id,state:'Approved'});
+ const overBytes=new Uint8Array(99000001);overBytes.set(jpegHead.subarray(0,3));
+ const overPhoto=new File([overBytes],'over.jpg',{type:'image/jpeg'});
+ await b('Art',art(overPhoto,{title0:'Too large',dollars0:orderDollars,quote:fee}),400);
+ const midListed=await b('Art',art(midPhoto,{title0:'Harbor study',dollars0:orderDollars,quote:fee}));
+ assert.match(midListed.order_id,/^ORD-[A-F0-9]{16}$/);
+ const midItem=(await a('state')).items.find(i=>i.title==='Harbor study');
+ assert.equal((await a('image/'+midItem.id)).byteLength,6000000);
  console.log('Passed account, access, deposit, sale, duplicate review, locked listing funds, contract withdrawals, Ethereum address, QR, dollar conversion, multi-artwork fee and listing field checks.');
 }finally{await mf.dispose()}
