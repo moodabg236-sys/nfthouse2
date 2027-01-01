@@ -86,7 +86,7 @@ function detail(i){
 function historyView(){pop('Virtual sales',s.works.map((w,i)=>w.purchased?line(esc(w.t)+sub(esc(w.address)),'<button onclick="detail('+i+')">'+eth(w.p)+'</button>'):'').join('')||'<p>No sales yet.</p>')}
 const cash=n=>eth(n/1e6),balance=()=>'<div class=balance>'+cash(s.user.balance)+'</div>'+sub(usd(s.user.balance/1e6)+' estimate'),file=field('JPG or PNG · up to 4 MB','photo','type=file accept="image/jpeg,image/png"');
 function row(r,i){
- const media=(r.kind==='Withdrawal'||(r.kind==='Deposit'&&r.title.startsWith('HOUSE-')))?'':'<a target=_blank rel=noopener href="/api/image/'+r.id+'"><img alt="View upload" src="/api/image/'+r.id+'"></a>';
+ const media=(r.kind==='Withdrawal'||(r.kind==='Deposit'&&/^(HOUSE-|0x)/i.test(r.title)))?'':'<a target=_blank rel=noopener href="/api/image/'+r.id+'"><img alt="View upload" src="/api/image/'+r.id+'"></a>';
  return '<div class=line><div class=row>'+media+'<div>'+esc(r.kind==='Art'?r.title:displayRecord(r.title))+sub(esc(r.name)+' · '+r.kind+' · '+r.state)+sub(r.stamp+' UTC')+sub(cash(r.amount)+(r.kind==='Withdrawal'?' · Net '+cash(r.amount-r.fee):''))+'</div></div>'+'</div>'
 }
 function admin(){s.user?studio():login()}
@@ -106,7 +106,7 @@ function openDesk(page){
  const artList='<div class=strip><h2>My artwork</h2>'+(page==='Studio'&&art.length>3?btn('View all','allArt()',''):'')+'</div><div class=portfolio>'+art.slice(0,page==='Studio'?3:500).map(r=>'<a target=_blank rel=noopener href="/api/image/'+r.id+'"><img loading=lazy src="/api/image/'+r.id+'" alt="'+esc(r.title)+'"><span class=badge>'+r.state+'</span><h3>'+esc(r.title)+'</h3>'+sub(cash(r.amount))+'</a>').join('')+'</div>'
  const empty='<div class=box><h3>Start your collection</h3>'+sub('Upload a JPG or PNG you own and set your asking price.')+'</div>'
  const history='<h2>Recent activity</h2><div class=box>'+recent(5)+'</div>'
- const network='<h2>Deposit details</h2><div class=box>'+line('Network',esc(c.network))+line('Wallet address',esc(c.address))+mockQR(c.address)+btn('Request credits','deposit()','')+'</div>'
+ const network='<h2>Deposit details</h2><div class=box>'+line('Network',esc(c.network))+line('Wallet address',esc(c.address))+depositQR(c)+btn('Request credits','deposit()','')+'</div>'
  let main=walletBox+artList+(art.length?'':empty)+listingCost,side=network+history
  if(page==='Artworks'){main=listingCost+'<input type=search placeholder="Search my artwork" aria-label="Search my artwork" oninput="findMine(this.value)">'+artList+(art.length?'':empty);side=history}
  if(page==='Wallet'){main=walletBox+'<div class=box>'+walletStats()+btn('Request withdrawal','withdraw()','')+'</div><h2>Requests</h2><div class=box>'+(s.items.filter(r=>r.kind!=='Art').map(row).join('')||sub('No requests yet.'))+'</div>';side=network+history}
@@ -138,9 +138,9 @@ async function copyWallet(){
  catch{$('address').select();$('copied').textContent='Press and hold the ID to copy.'}
 }
 function deposit(){
- pop('Deposit credits',mockQR(s.cfg.address)+line('Network',esc(s.cfg.network))+line('Per credit',usd(1))+
+ pop('Deposit credits',depositQR(s.cfg)+line('Network',esc(s.cfg.network))+line('Per credit',usd(1))+
  '<label>Wallet address<input id=address readonly value="'+esc(s.user.address)+'"></label>'+btn('Copy wallet address','copyWallet()','')+
- '<div id=copied role=status></div><p>Enter the amount to deposit into this wallet and submit it for approval. Credits appear after the House approves your request. This ID only works here. Never send cryptocurrency.</p>'+amount('Credits')+btn('Request deposit')+btn('Back to wallet','wallet()',''),d=>send('Deposit',{...d,address:s.user.address,cents:s.cfg.cents},wallet))
+ '<div id=copied role=status></div><p>Send the deposit to this Ethereum address, then enter the amount and submit it for approval. Credits appear after the House approves your request.</p>'+amount('Credits')+btn('Request deposit')+btn('Back to wallet','wallet()',''),d=>send('Deposit',{...d,address:s.user.address,cents:s.cfg.cents},wallet))
 }
 function withdraw(){
  pop('Request withdrawal',balance()+amount('Amount in credits')+select('Virtual destination','title',labels)+btn('Review'),d=>{

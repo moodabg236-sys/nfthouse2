@@ -15,7 +15,7 @@ Use the existing owner account. On a fresh installation only, add OWNER_KEY as a
 
 Under Settings choose USD per credit and save. The default is $1.00, with a range of $0.01 to $99,999.99. No existing balances or listing numbers are multiplied. Previous virtual ETH amounts display as the same number of House credits. Review existing listing and withdrawal fees before reopening registration. All dollar estimates use the current setting.
 
-House deposit details are shared across artist accounts. The network must start with House followed by a space. The ID begins with HOUSE- followed by 3–24 uppercase letters, digits or hyphens. Internal identifiers cannot receive cryptocurrency.
+House deposit details are shared across artist accounts. The network defaults to Ethereum and the owner can still see or change it in admin Settings. Paste an Ethereum address starting with 0x followed by 40 hex characters as the shared deposit destination. The owner can also upload a JPG or PNG QR code for that destination. Artists see the network, address, and uploaded QR when they deposit.
 
 Artist
 Open https://nft-art-house.moodabg236.workers.dev in a separate Safari Private tab so your admin session stays active. Register using fictional details. Choose Wallet and Deposit. As admin refresh Inbox and approve the request. Refresh Wallet to see credits. Submit your own artwork. Approve & credit records a purchase in the internal ledger. Publish only displays a listing without crediting the artist. Withdrawal requests reserve credits until reviewed.

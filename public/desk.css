@@ -30,6 +30,7 @@ body.management,body.inside{display:block;overflow:auto;height:auto;background:#
 .box .line,.shell .line{display:flex;justify-content:space-between;align-items:center;padding:13px 0;gap:12px;flex-wrap:wrap;border-top:1px solid #edf1ef}
 .shell .row{justify-content:flex-start;flex-wrap:wrap;gap:10px}
 .shell .row img{height:55px;width:55px;border-radius:10px;object-fit:cover}
+img.depositqr{width:174px;height:174px;object-fit:contain;background:white;margin:auto;display:block;float:none;border-radius:0}
 .shell .strip{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap}
 .shell .balance{font:400 28px -apple-system,BlinkMacSystemFont,system-ui,sans-serif;letter-spacing:-1px;color:#063924}
 .shell .pill,.topline .pill{min-height:38px;padding:9px 15px;border:1px solid #dce8df;border-radius:22px;width:auto;margin:0}

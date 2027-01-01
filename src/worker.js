@@ -8,6 +8,9 @@ function units(v){
  need(/^\d{1,6}(\.\d{1,6})?$/.test(String(v)),'Enter an amount below one million with up to six decimal places.');
  return Math.round(Number(v)*1e6);
 }
+const ethAddress=v=>/^0x[0-9a-fA-F]{40}$/.test(v);
+const houseId=v=>/^HOUSE-[A-Z0-9-]{3,24}$/.test(v);
+const imageType=b=>b[0]===255&&b[1]===216&&b[2]===255?'image/jpeg':b[0]===137&&b[1]===80&&b[2]===78&&b[3]===71?'image/png':null;
 async function password(pw,salt){
  const enc=new TextEncoder();
  const key=await crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveBits']);
@@ -49,13 +52,20 @@ async function route(req,env){
  if(!await first("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pricing'")){
   await env.DB.batch([
    stmt("CREATE TABLE IF NOT EXISTS pricing(id INTEGER PRIMARY KEY,cents INTEGER NOT NULL,network TEXT NOT NULL,address TEXT NOT NULL)"),
-   stmt("INSERT OR IGNORE INTO pricing VALUES(1,100,'House internal','HOUSE-0427')")
+   stmt("INSERT OR IGNORE INTO pricing VALUES(1,100,'Ethereum','HOUSE-0427')")
   ]);
  }
- const pricing=await first('SELECT cents,network,address FROM pricing WHERE id=1');
+ if(!await first("SELECT 1 FROM pragma_table_info('pricing') WHERE name='qr'")){
+  await stmt('ALTER TABLE pricing ADD COLUMN qr INTEGER DEFAULT 0').run();
+ }
+ const pricing=await first('SELECT cents,network,address,qr FROM pricing WHERE id=1');
  if(['House Ethereum mock','House Sepolia mock'].includes(pricing.network)){
   await stmt('UPDATE pricing SET network=? WHERE network=?',pricing.network.split(' ')[1],pricing.network).run();
   pricing.network=pricing.network.split(' ')[1];
+ }
+ if(pricing.network==='House internal'){
+  await stmt("UPDATE pricing SET network='Ethereum' WHERE id=1").run();
+  pricing.network='Ethereum';
  }
  const {paused}=await first('SELECT paused FROM house_controls WHERE id=1');
  const audit=text=>stmt('INSERT INTO audit(action) VALUES(?)',text);
@@ -90,6 +100,12 @@ async function route(req,env){
   need(obj,'Unavailable',404);
   return new Response(obj.body,{headers:{'Content-Type':obj.httpMetadata.contentType,'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox",'Cache-Control':'private,no-store'}});
  }
+ if(path==='deposit-qr'){
+  need(pricing.qr,'Unavailable',404);
+  const obj=await env.MEDIA.get('QR/deposit');
+  need(obj,'Unavailable',404);
+  return new Response(obj.body,{headers:{'Content-Type':obj.httpMetadata.contentType,'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox",'Cache-Control':'private,no-store'}});
+ }
  const cfg={...await first('SELECT * FROM settings'),...pricing};
  if(path==='state'&&!post){
   if(user&&!user.admin)user.stats=await first("SELECT COALESCE(SUM(CASE WHEN kind='Deposit' AND state='Pending' THEN amount END),0) AS deposits,COALESCE(SUM(CASE WHEN kind='Withdrawal' AND state='Pending' THEN amount END),0) AS held,COALESCE(SUM(CASE WHEN kind='Art' AND state='Sold' THEN amount END),0) AS earnings FROM items WHERE owner=?",user.id);
@@ -115,14 +131,24 @@ async function route(req,env){
    const rate=val('rate')||String(pricing.cents/100);
    const network=val('network')||pricing.network,address=val('address')||pricing.address;
    need(/^[0-9]{1,5}(\.[0-9]{1,2})?$/.test(rate)&&Number(rate)>0,'Enter a USD value between 0.01 and 99999.99.');
-   need(/^HOUSE-[A-Z0-9-]{3,24}$/.test(address),'Use an internal HOUSE- wallet ID.');
+   need(ethAddress(address)||houseId(address),'Enter an Ethereum address starting with 0x followed by 40 hex characters.');
    need(/^[A-Za-z0-9][A-Za-z0-9 -]{0,29}$/.test(network),'Use up to 30 letters, digits, spaces or hyphens for the network.');
    const mode=val('mode'),fee=units(val('fee'));
    need(/^[A-Z0-9]{2,16}$/.test(val('label'))&&['Percent','Flat'].includes(mode),'Use an uppercase reference.');
    need(mode==='Flat'||(fee<1e8&&fee%10000===0),'Use a percentage below 100 with up to two decimal places.');
+   const qrFile=data.get('qr');
+   let qr=pricing.qr?1:0;
+   if(qrFile instanceof File && qrFile.size){
+    need(qrFile.size<=4000000,'Choose a JPG or PNG under 4 MB.');
+    const buf=await qrFile.arrayBuffer(),b=new Uint8Array(buf);
+    const type=imageType(b);
+    need(type,'Choose a JPG or PNG.');
+    await env.MEDIA.put('QR/deposit',buf,{httpMetadata:{contentType:type}});
+    qr=1;
+   }
    await env.DB.batch([stmt('UPDATE settings SET label=?,gas=?,mode=?,fee=?',val('label'),units(val('gas')),mode,mode==='Flat'?fee:fee/10000),
     stmt('UPDATE house_controls SET paused=? WHERE id=1',Number(val('paused')==='on')),
-    stmt('UPDATE pricing SET cents=?,network=?,address=? WHERE id=1',Math.round(Number(rate)*100),network,address),
+    stmt('UPDATE pricing SET cents=?,network=?,address=?,qr=? WHERE id=1',Math.round(Number(rate)*100),network,address,qr),
     audit('Settings · USD '+rate+' per credit · '+network+' · '+address+' · listing '+val('gas')+' · '+mode+' '+val('fee')+' · signup '+(val('paused')==='on'?'closed':'open'))]);
   }else if(path==='adjust'){
    const amount=units(val('amount'));
@@ -137,7 +163,7 @@ async function route(req,env){
   }else need(false);
  }else{
   if(path==='wallet'){
-   // Older clients still call this route. All artists now use the shared House ID.
+   // Older clients still call this route. All artists now use the shared deposit address.
    return json({ok:true});
   }
   if(data.has('cents'))need(val('cents')===String(pricing.cents),'Credit rate changed. Refresh before continuing.');
@@ -149,7 +175,7 @@ async function route(req,env){
    fee=cfg.mode==='Flat'?cfg.fee:Math.round(amount*cfg.fee/10000);
    need(fee<amount&&amount<=user.balance&&String(fee)===val('quote'),'Check the amount, fee and available balance.');
   }else if(kind==='Deposit'&&!data.get('photo')){
-   need(user.address&&user.address===val('address'),'Refresh to get the current House ID.');
+   need(user.address&&user.address===val('address'),'Refresh to get the current wallet address.');
    title=user.address;
   }else{
    if(kind==='Art'){
@@ -158,7 +184,7 @@ async function route(req,env){
    const file=data.get('photo');
    need(file instanceof File && file.size<=4000000,'Choose a JPG or PNG under 4 MB.');
    const buf=await file.arrayBuffer(),b=new Uint8Array(buf);
-   const type=b[0]===255&&b[1]===216&&b[2]===255?'image/jpeg':b[0]===137&&b[1]===80&&b[2]===78&&b[3]===71?'image/png':null;
+   const type=imageType(b);
    need(type,'Choose a JPG or PNG.');
    await env.MEDIA.put(kind+'/'+id,buf,{httpMetadata:{contentType:type}});
   }

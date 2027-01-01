@@ -22,6 +22,7 @@ try{
  const a=client(),b=client(),g=client();
  const password=randomUUID(),photo=new File([readFileSync('public/10.jpg')],'10.jpg',{type:'image/jpeg'});
  await a('setup',{name:'owner',username:'admin',password,confirm:password,key});
+ assert.equal((await a('state')).cfg.network,'Ethereum');
  await b('signup',{name:'Artist Name',username:'artist',password,confirm:password});
  await b('Deposit',{photo,amount:1});
  const id=(await a('state')).items[0].id;
@@ -80,5 +81,23 @@ try{
  await a("review",{id:req.id,state:"Approved"});
  await a("review",{id:req.id,state:"Approved"},400);
  assert.equal((await b("state")).user.balance,7498000);
- console.log('Passed account, access, deposit, sale, duplicate review, withdrawal and refund checks.');
+ const eth='0x'+'ab'.repeat(20);
+ await a('settings',{...settings,network:'Ethereum',address:'0x1234'},400);
+ await a('settings',{...settings,network:'Ethereum',address:'not-an-eth-address'},400);
+ await a('settings',{...settings,network:'Ethereum',address:eth});
+ const ethState=await b('state');
+ assert.equal(ethState.cfg.network,'Ethereum');
+ assert.equal(ethState.cfg.address,eth);
+ assert.equal(ethState.user.address,eth);
+ await b('Deposit',{amount:1,address:eth});
+ const ethReq=(await a('state')).items.find(r=>r.title===eth);
+ await a('review',{id:ethReq.id,state:'Approved'});
+ assert.equal((await b('state')).user.balance,8498000);
+ await a('deposit-qr',null,404);
+ await a('settings',{...settings,network:'Ethereum',address:eth,qr:photo});
+ const qrState=await a('state');
+ assert.equal(qrState.cfg.qr,1);
+ const qrBytes=await b('deposit-qr');
+ assert.equal(qrBytes.byteLength,readFileSync('public/10.jpg').byteLength);
+ console.log('Passed account, access, deposit, sale, duplicate review, withdrawal, refund, Ethereum address and QR checks.');
 }finally{await mf.dispose()}
