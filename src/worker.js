@@ -46,6 +46,13 @@ async function route(req,env){
    stmt('INSERT OR IGNORE INTO house_controls(id) VALUES(1)')
   ]);
  }
+ if(!await first("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pricing'")){
+  await env.DB.batch([
+   stmt("CREATE TABLE IF NOT EXISTS pricing(id INTEGER PRIMARY KEY,cents INTEGER NOT NULL,network TEXT NOT NULL,address TEXT NOT NULL)"),
+   stmt("INSERT OR IGNORE INTO pricing VALUES(1,100,'House internal','HOUSE-0427')")
+  ]);
+ }
+ const pricing=await first('SELECT cents,network,address FROM pricing WHERE id=1');
  const {paused}=await first('SELECT paused FROM house_controls WHERE id=1');
  const audit=text=>stmt('INSERT INTO audit(action) VALUES(?)',text);
  // Existing records use email as the login ID. New records store a unique username there.
@@ -70,7 +77,7 @@ async function route(req,env){
   return json({ok:true},200,setCookie(token));
  }
  const user=cookie&&await first('SELECT u.id,u.name,u.admin,u.balance FROM users u JOIN sessions s ON s.owner=u.id WHERE s.id=? AND s.expires>? AND NOT EXISTS (SELECT 1 FROM suspended WHERE owner=u.id)',cookie,Date.now());
- if(user&&!user.admin)user.address=(await first('SELECT address FROM wallets WHERE owner=?',user.id))?.address;
+ if(user&&!user.admin)user.address=pricing.address;
  if(path.startsWith('image/')){
   const id=path.slice(6);
   const row=await first('SELECT * FROM items WHERE id=?',id);
@@ -79,12 +86,12 @@ async function route(req,env){
   need(obj,'Unavailable',404);
   return new Response(obj.body,{headers:{'Content-Type':obj.httpMetadata.contentType,'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox",'Cache-Control':'private,no-store'}});
  }
- const cfg=await first('SELECT * FROM settings');
+ const cfg={...await first('SELECT * FROM settings'),...pricing};
  if(path==='state'&&!post){
   if(user&&!user.admin)user.stats=await first("SELECT COALESCE(SUM(CASE WHEN kind='Deposit' AND state='Pending' THEN amount END),0) AS deposits,COALESCE(SUM(CASE WHEN kind='Withdrawal' AND state='Pending' THEN amount END),0) AS held,COALESCE(SUM(CASE WHEN kind='Art' AND state='Sold' THEN amount END),0) AS earnings FROM items WHERE owner=?",user.id);
   const works=await list("SELECT i.id,i.amount,i.state,i.title,i.stamp,CASE WHEN instr(u.email,'@') THEN u.name ELSE u.email END AS name FROM items i JOIN users u ON u.id=i.owner WHERE kind='Art' AND state IN ('Listed','Sold') ORDER BY stamp DESC LIMIT 100");
   const items=user?await list('SELECT i.*,u.name FROM items i JOIN users u ON u.id=i.owner WHERE i.owner=? OR ?=1 ORDER BY (state=\'Pending\') DESC,stamp DESC LIMIT 500',user.id,user.admin):[];
-  const artists=user?.admin?await list('SELECT id,name,email AS username,(SELECT address FROM wallets WHERE owner=users.id) AS address,balance,EXISTS(SELECT 1 FROM suspended WHERE owner=users.id) AS blocked FROM users WHERE admin=0 ORDER BY name'):[];
+  const artists=user?.admin?await list('SELECT id,name,email AS username,(SELECT address FROM pricing WHERE id=1) AS address,balance,EXISTS(SELECT 1 FROM suspended WHERE owner=users.id) AS blocked FROM users WHERE admin=0 ORDER BY name'):[];
   const log=user?await list('SELECT l.*,u.name FROM ledger l JOIN users u ON u.id=l.owner WHERE l.owner=? OR ?=1 ORDER BY l.id DESC LIMIT 500',user.id,user.admin):[];
   const actions=user?.admin?await list('SELECT * FROM audit ORDER BY id DESC LIMIT 200'):[];
   const totals=user?.admin?await first("SELECT COUNT(*) AS requests, SUM(state='Pending') AS pending, SUM(CASE WHEN state='Sold' THEN amount ELSE 0 END) AS sales FROM items"):null;
@@ -101,12 +108,17 @@ async function route(req,env){
    const block=val('action')==='Suspend';
    await env.DB.batch([stmt(block?'INSERT OR IGNORE INTO suspended VALUES(?)':'DELETE FROM suspended WHERE owner=?',artist.id),stmt('DELETE FROM sessions WHERE owner=?',artist.id),audit(val('action')+' · '+artist.email)]);
   }else if(path==='settings'){
+   const rate=val('rate')||String(pricing.cents/100);
+   const network=val('network')||pricing.network,address=val('address')||pricing.address;
+   need(/^[0-9]{1,5}(\.[0-9]{1,2})?$/.test(rate)&&Number(rate)>0,'Enter a USD value between 0.01 and 99999.99.');
+   need(/^HOUSE-[A-Z0-9-]{3,24}$/.test(address)&&/^House [A-Za-z0-9 -]{2,24}$/.test(network),'Use a House network name and an internal HOUSE- ID.');
    const mode=val('mode'),fee=units(val('fee'));
    need(/^[A-Z0-9]{2,16}$/.test(val('label'))&&['Percent','Flat'].includes(mode),'Use an uppercase reference.');
    need(mode==='Flat'||(fee<1e8&&fee%10000===0),'Use a percentage below 100 with up to two decimal places.');
    await env.DB.batch([stmt('UPDATE settings SET label=?,gas=?,mode=?,fee=?',val('label'),units(val('gas')),mode,mode==='Flat'?fee:fee/10000),
     stmt('UPDATE house_controls SET paused=? WHERE id=1',Number(val('paused')==='on')),
-    audit('Settings · '+val('label')+' · listing '+val('gas')+' · '+mode+' '+val('fee')+' · signup '+(val('paused')==='on'?'closed':'open'))]);
+    stmt('UPDATE pricing SET cents=?,network=?,address=? WHERE id=1',Math.round(Number(rate)*100),network,address),
+    audit('Settings · USD '+rate+' per credit · '+network+' · '+address+' · listing '+val('gas')+' · '+mode+' '+val('fee')+' · signup '+(val('paused')==='on'?'closed':'open'))]);
   }else if(path==='adjust'){
    const amount=units(val('amount'));
    need(['Add','Remove'].includes(val('direction'))&&amount>0&&val('note')&&val('note').length<=100&&await first('SELECT 1 FROM users WHERE id=? AND admin=0',val('id')));
@@ -120,9 +132,10 @@ async function route(req,env){
   }else need(false);
  }else{
   if(path==='wallet'){
-   await stmt('INSERT OR IGNORE INTO wallets VALUES(?,?)',user.id,'HOUSE-'+uid().toUpperCase()).run();
+   // Older clients still call this route. All artists now use the shared House ID.
    return json({ok:true});
   }
+  if(data.has('cents'))need(val('cents')===String(pricing.cents),'Credit rate changed. Refresh before continuing.');
   const kind=path,amount=units(val('amount')),id=uid();
   need(['Art','Deposit','Withdrawal'].includes(kind)&&amount>0);
   let title=val('title'),fee=0;
@@ -131,7 +144,7 @@ async function route(req,env){
    fee=cfg.mode==='Flat'?cfg.fee:Math.round(amount*cfg.fee/10000);
    need(fee<amount&&amount<=user.balance&&String(fee)===val('quote'),'Check the amount, fee and available balance.');
   }else if(kind==='Deposit'&&!data.get('photo')){
-   need(user.address&&user.address===val('address'),'Create your wallet first and use your House address.');
+   need(user.address&&user.address===val('address'),'Refresh to get the current House ID.');
    title=user.address;
   }else{
    if(kind==='Art'){
@@ -145,7 +158,7 @@ async function route(req,env){
    await env.MEDIA.put(kind+'/'+id,buf,{httpMetadata:{contentType:type}});
   }
   try{
-   const result=await stmt('INSERT INTO items(id,owner,kind,title,amount,fee) SELECT ?,?,?,?,?,? FROM settings WHERE label=? AND gas=? AND mode=? AND fee=?',id,user.id,kind,title,amount,fee,cfg.label,cfg.gas,cfg.mode,cfg.fee).run();
+   const result=await stmt('INSERT INTO items(id,owner,kind,title,amount,fee) SELECT ?,?,?,?,?,? FROM settings WHERE label=? AND gas=? AND mode=? AND fee=? AND EXISTS(SELECT 1 FROM pricing WHERE cents=? AND address=? AND network=?)',id,user.id,kind,title,amount,fee,cfg.label,cfg.gas,cfg.mode,cfg.fee,cfg.cents,cfg.address,cfg.network).run();
    need(result.meta.changes,'Settings changed. Please reload.');
   }catch(e){if(data.get('photo')&&kind!=='Withdrawal')await env.MEDIA.delete(kind+'/'+id);throw e}
  }
