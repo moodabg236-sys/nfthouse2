@@ -61,7 +61,17 @@ try{
  await a("admin-login",{username:"admin",password});
  assert.equal((await a("state")).actions.length,7);
  await b("wallet",{});
- const address=(await b("state")).user.address;
+ const settings={label:'HOUSE',mode:'Flat',gas:0,fee:0,rate:'2.75',network:'House North',address:'HOUSE-NORTH'};
+ await a('settings',{...settings,rate:'0'},400);
+ await a('settings',{...settings,rate:'1.002'},400);
+ await a('settings',settings);
+ const state=await b('state');
+ assert.equal(state.cfg.cents,275);
+ assert.equal(state.user.balance,5498000);
+ assert.equal(state.cfg.network,'House North');
+ const address=state.user.address;
+ assert.equal(address,'HOUSE-NORTH');
+ await b('Deposit',{amount:1,address,cents:100},400);
  await b("wallet",{});
  assert.equal((await b("state")).user.address,address);
  await b("Deposit",{amount:2,address:"wrong"},400);
