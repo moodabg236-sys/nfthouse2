@@ -1,16 +1,46 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#101014"><title>NFT ART HOUSE — NFT Marketplace</title><link rel=stylesheet href=forms.css><link rel=stylesheet href=style.css></head>
+<!doctype html>
+<html lang="en">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+ <meta name="theme-color" content="#ffffff">
+ <title>NFT Art House · Digital art collection</title>
+ <link rel="stylesheet" href="/forms.css">
+ <link rel="stylesheet" href="/style.css?v=27">
+</head>
 <body>
-<header><div class="wrap row"><button class=logo onclick="home()"><svg viewBox="0 0 42 42" fill="none" stroke="currentColor" stroke-width="5"><path d="M4 35V14L20 4l17 10v21L13 20v16M28 23V11"/></svg>NFT ART HOUSE</button>
-<nav><button onclick="gallery()">Explore</button><button onclick="historyView()">Sales</button><button onclick="guide()">How it works</button><button onclick="studio()">Artist studio</button></nav>
-<div class=actions><button aria-label="Search artwork" data-icon=search onclick="searchArt()"></button><button id=signup class="pill dark" onclick="join()">Sign up</button><button aria-label=Menu data-icon=menu onclick="menu()"></button></div></div></header>
-<main><div id="notice" role="alert"></div><section class=hero><div class="wrap stage"><div class=intro>
-<div class=label><span></span> Ethereum marketplace <small>DEMO</small></div>
-<h1>Discover &amp; sell<br><em>unique NFTs.</em></h1>
-<p>Test the artist workflow with fictional ETH. No real payments or minting.</p>
-<div class=actions><button class="pill dark" onclick="listing()"><span data-icon=plus></span> List artwork</button><button class=pill onclick="gallery()">Explore NFTs</button></div>
-</div><div id=feature></div></div></section>
-<section id=collection class=wrap><div class=row><h2>Collection</h2><button class=all onclick="gallery(!expanded)">View all</button></div><div id=cards class=grid></div></section>
+<div id=scroll>
+<header><div class="wrap row">
+ <button class=logo onclick="home()"><svg viewBox="0 0 42 42" fill="none" stroke="currentColor" stroke-width="4"><path d="M4 35V14L20 4l17 10v21L13 20v16M28 23V11"/></svg>NFT Art House</button>
+ <nav><button onclick="gallery()">Explore</button><button onclick="historyView()">Sales</button><button onclick="guide()">How it works</button><button onclick="studio()">Artist studio</button></nav>
+ <div class=actions><button aria-label="Search artwork" data-icon=search onclick="searchArt()"></button><button id=signup class="pill dark" onclick="join()">Sign up</button><button aria-label=Menu data-icon=menu onclick="menu()"></button></div>
+</div></header>
+<main class=wrap>
+ <section class=stage>
+  <div class=intro>
+   <div class=label><span></span> NFT collection</div>
+   <h1>Discover art.<br><em>Share yours.</em></h1>
+   <p>Explore the collection or submit your own digital work for review by NFT Art House.</p>
+   <div class=actions><button class="pill dark" onclick="listing()"><span data-icon=plus></span>List artwork</button><button class=pill onclick="gallery()">Explore art</button></div>
+  </div>
+  <div id=feature aria-label="Featured art"></div>
+ </section>
+ <div id="notice" role="status"></div>
+ <section id=collection>
+  <div class=row><h2>Collection</h2><button class="all pill" onclick="gallery(!expanded)">View all</button></div>
+  <p class=muted>Prices use simulated ETH. No funds or NFTs are transferred.</p>
+  <div id=cards class=grid></div>
+ </section>
 </main>
-<footer class="wrap row"><span>Demo only · All sales, fees and balances are simulated.</span><button onclick="admin()">Account</button></footer>
-<div class=dock><button data-icon=home onclick="home()">Home</button><button data-icon=search onclick="searchArt()">Search</button><button class=create aria-label="List artwork" data-icon=plus onclick="listing()"></button><button data-icon=wallet onclick="wallet()">Wallet</button><button data-icon=user onclick="studio()">Studio</button></div>
-<dialog id=modal></dialog><script src=app.js></script></body></html>
+<footer><div class=wrap>
+ <div class="row footlinks">
+  <button class=logo onclick="home()">NFT Art House</button>
+  <button onclick="guide()">How it works</button><button onclick="searchArt(true)">Favorites</button><button onclick="admin()">Account</button>
+ </div>
+ <div class="row lower"><span>© 2027 NFT Art House. All rights reserved.</span>
+ <a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/artwork-policy.html">Artwork Policy</a></div>
+</div></footer>
+</div>
+<nav class=dock aria-label="Mobile"><button data-icon=home onclick="home()">Home</button><button data-icon=search onclick="searchArt()">Search</button><button class=create aria-label="List artwork" data-icon=plus onclick="listing()"></button><button data-icon=wallet onclick="wallet()">Wallet</button><button data-icon=user onclick="studio()">Studio</button></nav>
+<dialog id=modal></dialog><script src="/app.js?v=27"></script>
+</body></html>
