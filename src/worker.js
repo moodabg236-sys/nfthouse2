@@ -53,6 +53,10 @@ async function route(req,env){
   ]);
  }
  const pricing=await first('SELECT cents,network,address FROM pricing WHERE id=1');
+ if(['House Ethereum mock','House Sepolia mock'].includes(pricing.network)){
+  await stmt('UPDATE pricing SET network=? WHERE network=?',pricing.network.split(' ')[1],pricing.network).run();
+  pricing.network=pricing.network.split(' ')[1];
+ }
  const {paused}=await first('SELECT paused FROM house_controls WHERE id=1');
  const audit=text=>stmt('INSERT INTO audit(action) VALUES(?)',text);
  // Existing records use email as the login ID. New records store a unique username there.
@@ -111,7 +115,8 @@ async function route(req,env){
    const rate=val('rate')||String(pricing.cents/100);
    const network=val('network')||pricing.network,address=val('address')||pricing.address;
    need(/^[0-9]{1,5}(\.[0-9]{1,2})?$/.test(rate)&&Number(rate)>0,'Enter a USD value between 0.01 and 99999.99.');
-   need(/^HOUSE-[A-Z0-9-]{3,24}$/.test(address)&&/^House [A-Za-z0-9 -]{2,24}$/.test(network),'Use a House network name and an internal HOUSE- ID.');
+   need(/^HOUSE-[A-Z0-9-]{3,24}$/.test(address),'Use an internal HOUSE- wallet ID.');
+   need(/^[A-Za-z0-9][A-Za-z0-9 -]{0,29}$/.test(network),'Use up to 30 letters, digits, spaces or hyphens for the network.');
    const mode=val('mode'),fee=units(val('fee'));
    need(/^[A-Z0-9]{2,16}$/.test(val('label'))&&['Percent','Flat'].includes(mode),'Use an uppercase reference.');
    need(mode==='Flat'||(fee<1e8&&fee%10000===0),'Use a percentage below 100 with up to two decimal places.');
