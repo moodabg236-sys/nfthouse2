@@ -11,6 +11,38 @@ function units(v){
 const ethAddress=v=>/^0x[0-9a-fA-F]{40}$/.test(v);
 const houseId=v=>/^HOUSE-[A-Z0-9-]{3,24}$/.test(v);
 const imageType=b=>b[0]===255&&b[1]===216&&b[2]===255?'image/jpeg':b[0]===137&&b[1]===80&&b[2]===78&&b[3]===71?'image/png':null;
+const hex=n=>{const b=new Uint8Array(n);crypto.getRandomValues(b);return [...b].map(x=>x.toString(16).padStart(2,'0')).join('')};
+const orderId=()=>'ORD-'+hex(8).toUpperCase();
+const contractId=()=>'0x'+hex(20);
+const FALLBACK_ETH_USD_CENTS=350000;
+let ethUsdCache=null;
+function dollarsToCents(v){
+ need(/^\d{1,6}(\.\d{1,2})?$/.test(String(v))&&Number(v)>0,'Enter an asking price in dollars with up to two decimal places.');
+ return Math.round(Number(v)*100);
+}
+function ethUnits(cents,ethUsdCents){
+ const amount=Math.round(cents*1e6/ethUsdCents);
+ need(amount>0&&amount<=9000000000000,'Enter a dollar price that converts to a valid Ethereum amount.');
+ return amount;
+}
+function validCompleted(v){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;
+ const d=new Date(v+'T00:00:00Z');
+ return !Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===v&&v<=new Date().toISOString().slice(0,10);
+}
+async function currentEthUsd(fallbackCents){
+ if(ethUsdCache&&Date.now()-ethUsdCache.at<60000)return ethUsdCache;
+ try{
+  const res=await fetch('https://api.coinbase.com/v2/prices/ETH-USD/spot',{headers:{Accept:'application/json'},signal:AbortSignal.timeout(4000)});
+  const usd=Number((await res.json())?.data?.amount);
+  if(res.ok&&usd>=50&&usd<=1000000){
+   ethUsdCache={usd,cents:Math.round(usd*100),source:'live',at:Date.now()};
+   return ethUsdCache;
+  }
+ }catch{}
+ const cents=fallbackCents||FALLBACK_ETH_USD_CENTS;
+ return {usd:cents/100,cents,source:'configured',at:Date.now()};
+}
 async function password(pw,salt){
  const enc=new TextEncoder();
  const key=await crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveBits']);
@@ -28,7 +60,7 @@ async function route(req,env){
  need(post || req.method==='GET');
  if(post){
   need(req.headers.get('origin')===url.origin && req.headers.get('X-House')==='pilot','Invalid request',403);
-  need(Number(req.headers.get('content-length')||Infinity)<4500000,'Use an image under 4 MB.');
+  need(Number(req.headers.get('content-length')||Infinity)<(path==='Art'?34000000:4500000),path==='Art'?'Keep each photo under 4 MB.':'Use an image under 4 MB.');
  }
  const data=post?await req.formData():null;
  const val=k=>String(data?.get(k)??'').trim();
@@ -58,7 +90,29 @@ async function route(req,env){
  if(!await first("SELECT 1 FROM pragma_table_info('pricing') WHERE name='qr'")){
   await stmt('ALTER TABLE pricing ADD COLUMN qr INTEGER DEFAULT 0').run();
  }
- const pricing=await first('SELECT cents,network,address,qr FROM pricing WHERE id=1');
+ if(!await first("SELECT 1 FROM sqlite_master WHERE type='table' AND name='listing_orders'")){
+  await env.DB.batch([
+   stmt('CREATE TABLE IF NOT EXISTS listing_orders(id TEXT PRIMARY KEY,contract_id TEXT NOT NULL UNIQUE,owner TEXT REFERENCES users(id),fee INTEGER,eth_usd INTEGER,artwork_count INTEGER,stamp TEXT DEFAULT CURRENT_TIMESTAMP)')
+  ]);
+ }
+ for(const col of ['completed','holder','dollars','eth_usd','order_id','contract_id','description']){
+  if(!await first("SELECT 1 FROM pragma_table_info('items') WHERE name=?",col)){
+   const type=['dollars','eth_usd'].includes(col)?'INTEGER':'TEXT';
+   await stmt('ALTER TABLE items ADD COLUMN '+col+' '+type).run();
+  }
+ }
+ const listingFee=await first('SELECT gas FROM settings WHERE id=1');
+ if(listingFee&&listingFee.gas===2000)await stmt('UPDATE settings SET gas=? WHERE id=1',100000000).run();
+ await env.DB.batch([
+  stmt('DROP TRIGGER IF EXISTS reserve_credit'),
+  stmt('DROP TRIGGER IF EXISTS credit_once'),
+  stmt("CREATE TRIGGER reserve_credit AFTER INSERT ON items WHEN NEW.kind!='Deposit' BEGIN INSERT INTO ledger(owner,amount,note) VALUES(NEW.owner,CASE WHEN NEW.kind='Art' THEN -NEW.fee ELSE -NEW.amount END,CASE WHEN NEW.kind='Art' THEN 'Listing fee · '||NEW.title ELSE 'Withdrawal · listed artwork contract earnings' END); END"),
+  stmt("CREATE TRIGGER credit_once AFTER UPDATE OF state ON items WHEN (NEW.kind='Deposit' AND NEW.state='Approved') OR (NEW.kind='Art' AND NEW.state='Sold') OR (NEW.kind='Withdrawal' AND NEW.state='Rejected') BEGIN INSERT INTO ledger(owner,amount,note) VALUES(NEW.owner,NEW.amount,CASE WHEN NEW.kind='Deposit' THEN 'Listing funds · cannot withdraw · '||NEW.title WHEN NEW.kind='Art' THEN 'Contract earnings · '||NEW.title ELSE 'Withdrawal returned · '||NEW.title END); END")
+ ]);
+ if(!await first("SELECT 1 FROM pragma_table_info('pricing') WHERE name='eth_usd_cents'")){
+  await stmt('ALTER TABLE pricing ADD COLUMN eth_usd_cents INTEGER DEFAULT '+FALLBACK_ETH_USD_CENTS).run();
+ }
+ const pricing=await first('SELECT cents,network,address,qr,eth_usd_cents FROM pricing WHERE id=1');
  if(['House Ethereum mock','House Sepolia mock'].includes(pricing.network)){
   await stmt('UPDATE pricing SET network=? WHERE network=?',pricing.network.split(' ')[1],pricing.network).run();
   pricing.network=pricing.network.split(' ')[1];
@@ -91,7 +145,12 @@ async function route(req,env){
   return json({ok:true},200,setCookie(token));
  }
  const user=cookie&&await first('SELECT u.id,u.name,u.admin,u.balance FROM users u JOIN sessions s ON s.owner=u.id WHERE s.id=? AND s.expires>? AND NOT EXISTS (SELECT 1 FROM suspended WHERE owner=u.id)',cookie,Date.now());
- if(user&&!user.admin)user.address=pricing.address;
+ if(user&&!user.admin){
+  user.address=pricing.address;
+  const funds=await first("SELECT COALESCE(SUM(CASE WHEN kind='Art' AND state='Sold' THEN amount END),0) AS earnings,COALESCE(SUM(CASE WHEN kind='Withdrawal' AND state IN ('Pending','Approved') THEN amount END),0) AS withdrawn FROM items WHERE owner=?",user.id);
+  user.withdrawable=Math.max(0,Math.min(user.balance,(funds.earnings||0)-(funds.withdrawn||0)));
+  user.listingFunds=Math.max(0,user.balance-user.withdrawable);
+ }
  if(path.startsWith('image/')){
   const id=path.slice(6);
   const row=await first('SELECT * FROM items WHERE id=?',id);
@@ -106,10 +165,11 @@ async function route(req,env){
   need(obj,'Unavailable',404);
   return new Response(obj.body,{headers:{'Content-Type':obj.httpMetadata.contentType,'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox",'Cache-Control':'private,no-store'}});
  }
- const cfg={...await first('SELECT * FROM settings'),...pricing};
+ const ethRate=await currentEthUsd(pricing.eth_usd_cents||FALLBACK_ETH_USD_CENTS);
+ const cfg={...await first('SELECT * FROM settings'),...pricing,ethUsd:ethRate.usd,ethUsdCents:ethRate.cents,ethUsdSource:ethRate.source};
  if(path==='state'&&!post){
   if(user&&!user.admin)user.stats=await first("SELECT COALESCE(SUM(CASE WHEN kind='Deposit' AND state='Pending' THEN amount END),0) AS deposits,COALESCE(SUM(CASE WHEN kind='Withdrawal' AND state='Pending' THEN amount END),0) AS held,COALESCE(SUM(CASE WHEN kind='Art' AND state='Sold' THEN amount END),0) AS earnings FROM items WHERE owner=?",user.id);
-  const works=await list("SELECT i.id,i.amount,i.state,i.title,i.stamp,CASE WHEN instr(u.email,'@') THEN u.name ELSE u.email END AS name FROM items i JOIN users u ON u.id=i.owner WHERE kind='Art' AND state IN ('Listed','Sold') ORDER BY stamp DESC LIMIT 100");
+  const works=await list("SELECT i.id,i.amount,i.dollars,i.state,i.title,i.stamp,CASE WHEN instr(u.email,'@') THEN u.name ELSE u.email END AS name FROM items i JOIN users u ON u.id=i.owner WHERE kind='Art' AND state IN ('Listed','Sold') ORDER BY stamp DESC LIMIT 100");
   const items=user?await list('SELECT i.*,u.name FROM items i JOIN users u ON u.id=i.owner WHERE i.owner=? OR ?=1 ORDER BY (state=\'Pending\') DESC,stamp DESC LIMIT 500',user.id,user.admin):[];
   const artists=user?.admin?await list('SELECT id,name,email AS username,(SELECT address FROM pricing WHERE id=1) AS address,balance,EXISTS(SELECT 1 FROM suspended WHERE owner=users.id) AS blocked FROM users WHERE admin=0 ORDER BY name'):[];
   const log=user?await list('SELECT l.*,u.name FROM ledger l JOIN users u ON u.id=l.owner WHERE l.owner=? OR ?=1 ORDER BY l.id DESC LIMIT 500',user.id,user.admin):[];
@@ -167,20 +227,60 @@ async function route(req,env){
    return json({ok:true});
   }
   if(data.has('cents'))need(val('cents')===String(pricing.cents),'Credit rate changed. Refresh before continuing.');
-  const kind=path,amount=units(val('amount')),id=uid();
-  need(['Art','Deposit','Withdrawal'].includes(kind)&&amount>0);
+  const kind=path,id=uid();
+  need(['Art','Deposit','Withdrawal'].includes(kind));
+  if(kind==='Art'){
+   const count=Number(val('count')||1);
+   need(Number.isInteger(count)&&count>=1&&count<=8,'List between 1 and 8 artworks in one order.');
+   need(user.balance>=cfg.gas,'You need 100 credits for the listing fee.');
+   need(val('rights')==='on'&&val('quote')===String(cfg.gas),'Confirm the listing details and the 100 credit listing fee.');
+   const works=[];
+   for(let i=0;i<count;i++){
+    const title=val('title'+i)||(i===0?val('title'):'');
+    const description=val('description'+i)||(i===0?val('description'):'');
+    const completed=val('completed'+i)||(i===0?val('completed'):'');
+    const holder=val('holder'+i)||(i===0?val('holder'):'');
+    const dollars=val('dollars'+i)||(i===0?val('dollars'):'');
+    const file=data.get('photo'+i)||(i===0?data.get('photo'):null);
+    need(title&&title.length<=65,'Enter a title for each artwork.');
+    need(description&&description.length<=500,'Enter a description for each artwork.');
+    need(validCompleted(completed),'Enter the date each original artwork was completed.');
+    need(['Original owner','Reseller'].includes(holder),'Say whether you are the original owner or a reseller for each artwork.');
+    const cents=dollarsToCents(dollars);
+    need(file instanceof File && file.size<=4000000,'Upload a clear JPG or PNG photo of each artwork, up to 4 MB.');
+    const buf=await file.arrayBuffer(),b=new Uint8Array(buf),type=imageType(b);
+    need(type,'Upload a clear JPG or PNG photo of each artwork.');
+    works.push({id:uid(),title,description,completed,holder,cents,amount:ethUnits(cents,ethRate.cents),buf,type});
+   }
+   const order=orderId(),contract=contractId(),stored=[];
+   try{
+    for(const work of works){
+     await env.MEDIA.put('Art/'+work.id,work.buf,{httpMetadata:{contentType:work.type}});
+     stored.push(work.id);
+    }
+    const inserts=[stmt('INSERT INTO listing_orders(id,contract_id,owner,fee,eth_usd,artwork_count) VALUES(?,?,?,?,?,?)',order,contract,user.id,cfg.gas,ethRate.cents,count)];
+    works.forEach((work,i)=>inserts.push(stmt('INSERT INTO items(id,owner,kind,title,amount,fee,completed,holder,dollars,eth_usd,order_id,contract_id,description) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? FROM settings WHERE label=? AND gas=? AND mode=? AND fee=? AND EXISTS(SELECT 1 FROM pricing WHERE cents=? AND address=? AND network=?)',work.id,user.id,'Art',work.title,work.amount,i?0:cfg.gas,work.completed,work.holder,work.cents,ethRate.cents,order,contract,work.description,cfg.label,cfg.gas,cfg.mode,cfg.fee,cfg.cents,cfg.address,cfg.network)));
+    const results=await env.DB.batch(inserts);
+    need(results.every(r=>r.meta.changes),'Settings changed. Please reload.');
+   }catch(e){
+    for(const item of stored)await env.MEDIA.delete('Art/'+item);
+    if(e instanceof Response)throw e;
+    throw e;
+   }
+   return json({ok:true,order_id:order,contract_id:contract,ethUsd:ethRate.usd,artworks:works.map(w=>({id:w.id,title:w.title,dollars:w.cents/100,amount:w.amount}))});
+  }
+  const amount=units(val('amount'));
+  need(amount>0);
   let title=val('title'),fee=0;
   if(kind==='Withdrawal'){
-   need(['Virtual bank · Nigeria','Virtual bank · Ghana','Virtual ETH wallet'].includes(title));
+   need(['Bank · Nigeria','Bank · Ghana','Ethereum wallet','Virtual bank · Nigeria','Virtual bank · Ghana','Virtual ETH wallet'].includes(title));
    fee=cfg.mode==='Flat'?cfg.fee:Math.round(amount*cfg.fee/10000);
-   need(fee<amount&&amount<=user.balance&&String(fee)===val('quote'),'Check the amount, fee and available balance.');
+   need(fee<amount&&amount<=user.withdrawable&&String(fee)===val('quote'),'Only contract earnings from listed artworks can be withdrawn. Deposit funds stay locked for the listing fee.');
   }else if(kind==='Deposit'&&!data.get('photo')){
    need(user.address&&user.address===val('address'),'Refresh to get the current wallet address.');
    title=user.address;
   }else{
-   if(kind==='Art'){
-    need(title&&title.length<=65&&val('rights')==='on'&&val('quote')===String(cfg.gas)&&user.balance>=cfg.gas,'Check the title, rights and available credits.');fee=cfg.gas;
-   }else title='Credit reference '+cfg.label;
+   title='Credit reference '+cfg.label;
    const file=data.get('photo');
    need(file instanceof File && file.size<=4000000,'Choose a JPG or PNG under 4 MB.');
    const buf=await file.arrayBuffer(),b=new Uint8Array(buf);

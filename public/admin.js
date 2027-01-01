@@ -1,6 +1,11 @@
 const $=id=>document.getElementById(id), root=$('root')
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const credit=n=>(n/1e6).toLocaleString('en-US',{maximumFractionDigits:6})+' credits'
+const contractWorth=(ethUnits,dollarCents)=>{
+ const ethAmount=Number(ethUnits||0)/1e6
+ const usdAmount=dollarCents!=null?Number(dollarCents)/100:ethAmount*(Number(data?.cfg?.ethUsd)||0)
+ return usdAmount.toLocaleString('en-US',{style:'currency',currency:'USD'})+' · '+ethAmount.toLocaleString('en-US',{maximumFractionDigits:6})+' ETH'
+}
 const clean=v=>esc(v).replace(/Test (?=ETH wallet|bank)/g,'Virtual ').replace(/TEST-ETH-([A-Z0-9]+)-VOID/g,'Credit reference $1')
 const tabs=['Inbox','Artworks','Deposits','Withdrawals','Artists','Ledger','Audit','Settings']
 let data,tab='Inbox',busy=false,visible=[],limit=30
@@ -48,7 +53,7 @@ function show(name){
  tab=name;limit=30;document.documentElement.scrollTop=0
  const c=data.cfg
  const panels='<aside><h2>House settings</h2><div class=box><small>USD per credit</small><h3>'+Desk.price(c)+'</h3><small>Listing fee</small><h3>'+credit(c.gas)+'</h3><small>Network</small><h3>'+esc(c.network)+'</h3><small>Wallet address</small><h3>'+esc(c.address)+'</h3>'+button('Edit settings','show(tabs[7])')+'</div><h2>Recent activity</h2>'+data.actions.slice(0,4).map(x=>'<div class=box>'+clean(x.action)+'<small>'+x.stamp+' UTC</small></div>').join('')+'</aside>'
- root.innerHTML='<div class=shell>'+Desk.nav(tabs,name,'show')+'<div><div class=banner><h1>Admin desk</h1><span>'+Number(data.totals.pending||0)+' requests awaiting review</span>'+button('Review inbox','show(tabs[0])','lime')+'</div>'+Desk.info(c)+'<div class=stats>'+[['Pending',data.totals.pending||0],['Artists',data.artists.length],['Art sales',credit(data.totals.sales)],['All requests',data.totals.requests]].map(([k,v])=>'<div><small>'+k+'</small>'+v+'</div>').join('')+'</div><div class=split><div><h2>'+name+'</h2><section id=panel></section></div>'+panels+'</div></div></div>'
+ root.innerHTML='<div class=shell>'+Desk.nav(tabs,name,'show')+'<div><div class=banner><h1>Admin desk</h1><span>'+Number(data.totals.pending||0)+' requests awaiting review</span>'+button('Review inbox','show(tabs[0])','lime')+'</div>'+Desk.info(c)+'<div class=stats>'+[['Pending',data.totals.pending||0],['Artists',data.artists.length],['Art sales',contractWorth(data.totals.sales)],['All requests',data.totals.requests]].map(([k,v])=>'<div><small>'+k+'</small>'+v+'</div>').join('')+'</div><div class=split><div><h2>'+name+'</h2><section id=panel></section></div>'+panels+'</div></div></div>'
  const active=root.querySelector('.chosen')
  if(active)active.parentNode.scrollLeft=active.offsetLeft-90
  if(name==='Settings')return settings()
@@ -73,12 +78,18 @@ function row(r,i){
  if(tab==='Artists'){
   html='<h3>'+esc(r.name)+'</h3>'+esc(r.username)+' · '+credit(r.balance)+'<small>'+esc(r.address||'No deposit wallet')+' · '+(r.blocked?'Suspended':'Active')+'</small><div class=row>'+button('Adjust credits','adjust('+i+')','on')+button('Activity','activity('+i+')')+button(r.blocked?'Restore':'Suspend','access('+i+')','danger')+'</div>'
  }else if(tab==='Audit')html=clean(r.action)
- else if(tab==='Ledger')html=esc(r.name)+' · '+credit(r.amount)+'<br>'+clean(r.note)
+ else if(tab==='Ledger')html=esc(r.name)+' · '+(/Contract earnings|Withdrawal/.test(r.note)?contractWorth(Math.abs(r.amount)):credit(r.amount))+'<br>'+clean(r.note)
  else{
   const art=r.kind==='Art', media=art||(r.kind==='Deposit'&&!/^(HOUSE-|0x)/i.test(r.title))
   const url='/api/image/'+encodeURIComponent(r.id)
   html=(media?'<a href="'+url+'" target=_blank rel=noopener><img loading=lazy alt="View upload" src="'+url+'"></a>':'')+
-  '<small>'+r.kind+' · '+r.state+' · '+esc(artist?.username)+'</small><h3>'+(art?esc(r.title):clean(r.title))+'</h3>'+credit(r.amount)+(r.kind==='Withdrawal'?' · Fee '+credit(r.fee)+' · Net '+credit(r.amount-r.fee):'')
+  '<small>'+r.kind+' · '+r.state+' · '+esc(artist?.username)+'</small><h3>'+(art?esc(r.title):clean(r.title))+'</h3>'+
+  (art&&r.description?'<p>'+esc(r.description)+'</p>':'')+
+  (art||r.kind==='Withdrawal'?contractWorth(r.amount,r.dollars):credit(r.amount))+
+  (r.kind==='Deposit'?'<small>Listing-fee deposit. These funds cannot be withdrawn.</small>':'')+
+  (r.kind==='Withdrawal'?' · Fee '+contractWorth(r.fee)+' · Net '+contractWorth(r.amount-r.fee)+'<small>Paid from listed-artwork contract proceeds only.</small>':'')+
+  (art&&r.completed?'<small>Completed '+esc(r.completed)+' · '+esc(r.holder||'')+'</small>':'')+
+  (art&&r.order_id?'<small>Order '+esc(r.order_id)+' · Contract '+esc(r.contract_id||'')+'</small>':'')
   if(r.state==='Pending'||r.state==='Listed'){
    html+='<div class=row>'+button(art?'Approve &amp; credit':r.kind==='Deposit'?'Approve deposit':'Approve withdrawal','review('+i+','+(art?0:1)+')','on')+(art&&r.state==='Pending'?button('Publish only','review('+i+',2)'):'')+button('Reject','review('+i+',3)','danger')+'</div>'
   }
@@ -87,7 +98,7 @@ function row(r,i){
 }
 function review(i,n){
  const r=visible[i],state=['Sold','Approved','Listed','Rejected'][n]
- if(confirm(['Buy this work and credit the artist','Approve this request','Publish without crediting','Reject this request'][n]+' · '+credit(r.amount)+'?'))run('review',{id:r.id,state})
+ if(confirm(['Purchase this work and record the contract proceeds','Approve this request','Publish without recording a purchase','Reject this request'][n]+' · '+(r.kind==='Art'||r.kind==='Withdrawal'?contractWorth(r.amount,r.dollars):credit(r.amount))+'?'))run('review',{id:r.id,state})
 }
 function activity(i){const id=visible[i].id;show('Ledger');$('q').value=id;filterRows()}
 function access(i){
@@ -105,7 +116,7 @@ function settings(){
  $('panel').innerHTML='<form id=entry><h3>Credit pricing</h3>'+
  field('USD estimate per credit','rate','type=number inputmode=decimal min=0.01 max=99999.99 step=0.01 value='+c.cents/100)+
  '<small id=preview></small><p>Fictional credits only. Updating the estimate leaves all balances unchanged.</p>'+
- '<h3>Listing fee</h3>'+field('Flat credits per artwork','gas',dec+c.gas/1e6)+
+ '<h3>Listing fee</h3>'+field('Flat credits per listing order','gas',dec+c.gas/1e6)+
  '<small id=listingQuote></small><h3>Withdrawal fee</h3><label>Charge<select name=mode><option value=Flat>Flat fee in credits</option><option value=Percent>Percentage</option></select></label>'+
  '<label><span id=unit></span><input name=fee required type=number min=0 inputmode=decimal></label><small id=example></small>'+
  '<label><input type=checkbox name=paused '+(data.paused?'checked':'')+'> Pause artist registration</label><button class=on>Save settings</button></form>'+
