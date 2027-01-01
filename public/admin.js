@@ -79,9 +79,11 @@ function row(r,i){
   const url='/api/image/'+encodeURIComponent(r.id)
   html=(media?'<a href="'+url+'" target=_blank rel=noopener><img loading=lazy alt="View upload" src="'+url+'"></a>':'')+
   '<small>'+r.kind+' · '+r.state+' · '+esc(artist?.username)+'</small><h3>'+(art?esc(r.title):clean(r.title))+'</h3>'+
+  (art&&r.description?'<p>'+esc(r.description)+'</p>':'')+
   (art&&r.dollars?'$'+Number(r.dollars/100).toFixed(2)+' · ':'')+
   (art?(r.amount/1e6).toLocaleString('en-US',{maximumFractionDigits:6})+' ETH':credit(r.amount))+
-  (r.kind==='Withdrawal'?' · Fee '+credit(r.fee)+' · Net '+credit(r.amount-r.fee):'')+
+  (r.kind==='Deposit'?'<small>Listing funds. These deposited credits cannot be withdrawn.</small>':'')+
+  (r.kind==='Withdrawal'?' · Fee '+credit(r.fee)+' · Net '+credit(r.amount-r.fee)+'<small>Paid from listed artwork contract earnings only.</small>':'')+
   (art&&r.completed?'<small>Completed '+esc(r.completed)+' · '+esc(r.holder||'')+'</small>':'')+
   (art&&r.order_id?'<small>Order '+esc(r.order_id)+' · Contract '+esc(r.contract_id||'')+'</small>':'')
   if(r.state==='Pending'||r.state==='Listed'){
