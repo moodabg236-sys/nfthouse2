@@ -75,7 +75,7 @@ function row(r,i){
  }else if(tab==='Audit')html=clean(r.action)
  else if(tab==='Ledger')html=esc(r.name)+' · '+credit(r.amount)+'<br>'+clean(r.note)
  else{
-  const art=r.kind==='Art', media=art||(r.kind==='Deposit'&&!r.title.startsWith('HOUSE-'))
+  const art=r.kind==='Art', media=art||(r.kind==='Deposit'&&!/^(HOUSE-|0x)/i.test(r.title))
   const url='/api/image/'+encodeURIComponent(r.id)
   html=(media?'<a href="'+url+'" target=_blank rel=noopener><img loading=lazy alt="View upload" src="'+url+'"></a>':'')+
   '<small>'+r.kind+' · '+r.state+' · '+esc(artist?.username)+'</small><h3>'+(art?esc(r.title):clean(r.title))+'</h3>'+credit(r.amount)+(r.kind==='Withdrawal'?' · Fee '+credit(r.fee)+' · Net '+credit(r.amount-r.fee):'')
@@ -111,19 +111,24 @@ function settings(){
  '<label><input type=checkbox name=paused '+(data.paused?'checked':'')+'> Pause artist registration</label><button class=on>Save settings</button></form>'+
  '<form id=details><h3>Shared wallet</h3>'+
  field('Network','network','maxlength=30 placeholder="Ethereum" autocomplete=off')+
- field('Wallet address','address','maxlength=30 autocomplete=off autocapitalize=characters value="'+esc(c.address)+'"')+
- '<small>Use HOUSE- followed by 3–24 uppercase letters, digits or hyphens. Example: HOUSE-ETH-2048.</small>'+
- '<label>Upload QR code<input type=file id=qrfile accept="image/png,image/jpeg"></label><small>Use a QR containing only a HOUSE- ID. Uploading fills in the address. The app saves its text and redraws the QR for all artists. The original image stays on your device.</small><div role=status id=qrstatus></div><div id=qrpreview></div><button class=on id=savewallet>Save wallet details</button></form>'
+ field('Wallet address','address','maxlength=42 autocomplete=off autocapitalize=off spellcheck=false value="'+esc(c.address)+'"')+
+ '<small>Paste an Ethereum address starting with 0x followed by 40 hex characters. The existing HOUSE- ID also remains valid.</small>'+
+ '<label>Upload QR code<input type=file id=qrfile accept="image/png,image/jpeg"></label><small>Upload a JPG or PNG QR for this deposit destination. Artists see the saved image. If the QR contains an Ethereum address or HOUSE- ID, that value fills the address field.</small><div role=status id=qrstatus></div><div id=qrpreview></div><button class=on id=savewallet>Save wallet details</button></form>'
  const address=$('details').elements.address
  $('details').elements.network.value=c.network
- function previewQR(){
+ let pendingQR=null,qrPreviewUrl=''
+ const validAddress=v=>/^0x[0-9a-fA-F]{40}$/.test(v)||/^HOUSE-[A-Z0-9-]{3,24}$/.test(v)
+ function previewQR(message){
+  const ok=validAddress(address.value)
+  $('savewallet').disabled=!ok
+  if(qrPreviewUrl){$('qrpreview').innerHTML='<div style="text-align:center"><img class=depositqr alt="Uploaded deposit QR" src="'+qrPreviewUrl+'" style="width:174px;height:174px;object-fit:contain;background:white;margin:auto;display:block;float:none"></div>';$('qrstatus').textContent=message||'QR image ready to save.';return}
+  if(c.qr&&!pendingQR){$('qrpreview').innerHTML=depositQR(c);$('qrstatus').textContent=message||(ok?'':'Enter an Ethereum address starting with 0x followed by 40 hex characters.');return}
   const code=mockQR(address.value)
   $('qrpreview').innerHTML=code
-  $('savewallet').disabled=!code
-  $('qrstatus').textContent=code?'':'Enter a valid HOUSE- ID.'
+  $('qrstatus').textContent=message||(ok?'':'Enter an Ethereum address starting with 0x followed by 40 hex characters.')
  }
  previewQR()
- address.oninput=()=>{address.value=address.value.toUpperCase();$('qrfile').value='';previewQR()}
+ address.oninput=()=>previewQR()
  $('qrfile').onchange=async event=>{
   const file=event.target.files[0]
   if(!file)return
@@ -132,21 +137,25 @@ function settings(){
   status.textContent='Reading QR…'
   try{
    if(!['image/jpeg','image/png'].includes(file.type)||file.size>4000000)throw Error('Choose a PNG or JPG under 4 MB.')
-   const image=await createImageBitmap(file)
-   const ratio=Math.min(1,1200/Math.max(image.width,image.height))
-   const canvas=document.createElement('canvas')
-   canvas.width=Math.max(1,Math.round(image.width*ratio));canvas.height=Math.max(1,Math.round(image.height*ratio))
-   const ctx=canvas.getContext('2d')
-   ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height)
-   ctx.drawImage(image,0,0,canvas.width,canvas.height);image.close()
-   const code=jsQR(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height)
-   if(!code)throw Error('Could not read the QR. Choose a clearer image.')
-   if(!mockQR(code.data))throw Error('Only HOUSE- IDs are accepted. No crypto addresses or links.')
+   if(qrPreviewUrl)URL.revokeObjectURL(qrPreviewUrl)
+   pendingQR=file;qrPreviewUrl=URL.createObjectURL(file)
+   let filled=''
+   try{
+    const image=await createImageBitmap(file)
+    const ratio=Math.min(1,1200/Math.max(image.width,image.height))
+    const canvas=document.createElement('canvas')
+    canvas.width=Math.max(1,Math.round(image.width*ratio));canvas.height=Math.max(1,Math.round(image.height*ratio))
+    const ctx=canvas.getContext('2d')
+    ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height)
+    ctx.drawImage(image,0,0,canvas.width,canvas.height);image.close()
+    const code=jsQR(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height)
+    const value=String(code?.data||'').trim().replace(/^ethereum:/i,'')
+    if(validAddress(value)){address.value=value;filled=' Address filled from the QR.'}
+   }catch{}
    if(!address.isConnected)return
-   address.value=code.data;previewQR()
-   status.textContent='QR imported. Check the ID and save.'
-  }catch(err){status.textContent=err.message;address.value='';if(address.isConnected)$('qrpreview').innerHTML=''}
-  finally{address.readOnly=false;event.target.disabled=false}
+   previewQR('QR image selected. Save wallet details to show it to artists.'+filled)
+  }catch(err){pendingQR=null;if(qrPreviewUrl){URL.revokeObjectURL(qrPreviewUrl);qrPreviewUrl=''}status.textContent=err.message;if(address.isConnected)previewQR(err.message)}
+  finally{address.readOnly=false;event.target.disabled=false;previewQR($('qrstatus').textContent)}
  }
  const f=$('entry'),e=f.elements
  const values={Flat:'0',Percent:'0'}
@@ -175,8 +184,10 @@ function settings(){
  bind('settings',{label:c.label})
  $('details').onsubmit=event=>{
   event.preventDefault()
-  if($('savewallet').disabled||!mockQR(address.value))return
-  run('settings',{...Object.fromEntries(new FormData(event.target)),label:c.label,mode:c.mode,gas:c.gas/1e6,fee:c.fee/(c.mode==='Flat'?1e6:100),paused:data.paused?'on':''})
+  if(!validAddress(address.value)){$('qrstatus').textContent='Enter an Ethereum address starting with 0x followed by 40 hex characters.';return}
+  const payload={...Object.fromEntries(new FormData(event.target)),label:c.label,mode:c.mode,gas:c.gas/1e6,fee:c.fee/(c.mode==='Flat'?1e6:100),paused:data.paused?'on':''}
+  if(pendingQR)payload.qr=pendingQR
+  run('settings',payload)
  }
 }
 function downloadRows(){
