@@ -87,7 +87,7 @@ function historyView(){pop('Virtual sales',s.works.map((w,i)=>w.purchased?line(e
 const cash=n=>eth(n/1e6),balance=()=>'<div class=balance>'+cash(s.user.balance)+'</div>'+sub(usd(s.user.balance/1e6)+' estimate'),file=field('JPG or PNG · up to 4 MB','photo','type=file accept="image/jpeg,image/png"');
 function row(r,i){
  const media=(r.kind==='Withdrawal'||(r.kind==='Deposit'&&/^(HOUSE-|0x)/i.test(r.title)))?'':'<a target=_blank rel=noopener href="/api/image/'+r.id+'"><img alt="View upload" src="/api/image/'+r.id+'"></a>';
- return '<div class=line><div class=row>'+media+'<div>'+esc(r.kind==='Art'?r.title:displayRecord(r.title))+sub(esc(r.name)+' · '+r.kind+' · '+r.state)+sub(r.stamp+' UTC')+sub(cash(r.amount)+(r.kind==='Withdrawal'?' · Net '+cash(r.amount-r.fee):''))+'</div></div>'+'</div>'
+ return '<div class=line><div class=row>'+media+'<div>'+esc(r.kind==='Art'?r.title:displayRecord(r.title))+sub(esc(r.name)+' · '+r.kind+' · '+r.state)+sub(r.stamp+' UTC')+sub((r.kind==='Art'&&r.dollars?'$'+Number(r.dollars/100).toFixed(2)+' · ':'')+cash(r.amount)+(r.kind==='Withdrawal'?' · Net '+cash(r.amount-r.fee):''))+(r.order_id?sub('Order '+esc(r.order_id)+' · Contract '+esc(r.contract_id||'')):'')+'</div></div>'+'</div>'
 }
 function admin(){s.user?studio():login()}
 function studio(){openDesk('Studio')}
@@ -103,8 +103,9 @@ function openDesk(page){
  const recent=n=>s.log.slice(0,n).map(r=>line(esc(displayRecord(r.note))+sub(r.stamp+' UTC'),cash(r.amount))).join('')||sub('No activity yet.')
  const walletBox='<div class="box strip"><div>'+sub('Available balance')+balance()+'</div><div class=row>'+btn('Deposit','deposit()')+btn('Withdraw','withdraw()','')+'</div></div>'
  const listingCost='<div class="box strip"><div>Listing fee'+sub(cash(c.gas)+' · '+usd(c.gas/1e6))+'</div>'+btn('+ New artwork','listing()')+'</div>'
- const artList='<div class=strip><h2>My artwork</h2>'+(page==='Studio'&&art.length>3?btn('View all','allArt()',''):'')+'</div><div class=portfolio>'+art.slice(0,page==='Studio'?3:500).map(r=>'<a target=_blank rel=noopener href="/api/image/'+r.id+'"><img loading=lazy src="/api/image/'+r.id+'" alt="'+esc(r.title)+'"><span class=badge>'+r.state+'</span><h3>'+esc(r.title)+'</h3>'+sub(cash(r.amount))+'</a>').join('')+'</div>'
- const empty='<div class=box><h3>Start your collection</h3>'+sub('Upload a JPG or PNG you own and set your asking price.')+'</div>'
+ const artPrice=r=>(r.dollars?'$'+Number(r.dollars/100).toFixed(2)+' · ':'')+(r.amount/1e6).toLocaleString('en-US',{maximumFractionDigits:6})+' ETH'
+ const artList='<div class=strip><h2>My artwork</h2>'+(page==='Studio'&&art.length>3?btn('View all','allArt()',''):'')+'</div><div class=portfolio>'+art.slice(0,page==='Studio'?3:500).map(r=>'<a target=_blank rel=noopener href="/api/image/'+r.id+'"><img loading=lazy src="/api/image/'+r.id+'" alt="'+esc(r.title)+'"><span class=badge>'+r.state+'</span><h3>'+esc(r.title)+'</h3>'+sub(artPrice(r))+(r.order_id?sub('Order '+esc(r.order_id)): '')+(r.contract_id?sub('Contract '+esc(r.contract_id)):'')+'</a>').join('')+'</div>'
+ const empty='<div class=box><h3>Start your collection</h3>'+sub('Upload a clear photo of each artwork and set the asking price in dollars.')+'</div>'
  const history='<h2>Recent activity</h2><div class=box>'+recent(5)+'</div>'
  const network='<h2>Deposit details</h2><div class=box>'+line('Network',esc(c.network))+line('Wallet address',esc(c.address))+depositQR(c)+btn('Request credits','deposit()','')+'</div>'
  let main=walletBox+artList+(art.length?'':empty)+listingCost,side=network+history
@@ -118,12 +119,80 @@ function openDesk(page){
 function findMine(v){document.querySelectorAll('.portfolio a').forEach(a=>a.hidden=!a.textContent.toLowerCase().includes(v.toLowerCase()))}
 function allArt(){openDesk('Artworks')}
 async function syncDesk(){try{await refresh();if(!s.user)return home();openDesk($('office').dataset.page)}catch(e){error(e)}}
+let listingCount=1
+const ethWorth=dollars=>{
+ const rate=Number(s.cfg?.ethUsd)||0
+ if(!rate||!(Number(dollars)>0))return 'Enter a dollar price to see the Ethereum worth.'
+ return 'Worth '+(Number(dollars)/rate).toFixed(6)+' ETH at $'+rate.toLocaleString('en-US',{maximumFractionDigits:2})+' per ETH'
+}
+function artworkBlock(i){
+ const today=new Date().toISOString().slice(0,10)
+ return '<div class=work data-work="'+i+'"><h3>Artwork '+(i+1)+'</h3>'+
+ field('Title','title'+i,'maxlength=65')+
+ field('Clear photo of the artwork · JPG or PNG · up to 4 MB','photo'+i,'type=file accept="image/jpeg,image/png"')+
+ field('Date the original painting or artwork was completed','completed'+i,'type=date max="'+today+'"')+
+ field('Asking price in dollars','dollars'+i,'type=number min=0.01 step=0.01 max=999999.99 inputmode=decimal')+
+ '<div class="muted eth-worth" data-eth="'+i+'">'+ethWorth('')+'</div>'+
+ '<label>Are you the original owner or a reseller?<select required name="holder'+i+'"><option>Original owner</option><option>Reseller</option></select></label>'+
+ (i?'<button class="pill full" type=button onclick="removeArtwork('+i+')">Remove this artwork</button>':'')+
+ '</div>'
+}
+function listingForm(){
+ return balance()+
+ '<div class=note>Once the listing fee or gas fee is paid, the artwork is securely entered into a private smart contract. The house purchases it and controls full ownership of the artwork, NFT, and its use.</div>'+
+ '<p>Each artwork in this order has its own title, clear photo, completion date, dollar price, Ethereum worth, and ownership answer. Listing more than one artwork in the same order pays only one fee. Coming back later to list new art pays a new fee.</p>'+
+ '<div id=works>'+artworkBlock(0)+'</div>'+
+ '<input type=hidden name=count id=count value="1">'+
+ btn('Add another artwork','addArtwork()','')+
+ line('Listing fee for this order',cash(s.cfg.gas)+' · '+usd(s.cfg.gas/1e6))+
+ '<p class=muted>ETH worth uses the current Ethereum to dollar rate'+(s.cfg.ethUsdSource==='configured'?' of $'+Number(s.cfg.ethUsd).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' per ETH':'')+'.</p>'+
+ '<label><input required name=rights type=checkbox style="display:inline;width:auto"> I confirm the details above and authorize this listing.</label>'+
+ btn('Submit listing order')
+}
 function listing(){
  if(!s.user)return join();if(s.user.admin)return studio()
  if(s.user.balance<s.cfg.gas){
-  return pop('Low credit balance',line('Listing fee',cash(s.cfg.gas))+line('Available',cash(s.user.balance))+line('Shortfall',cash(s.cfg.gas-s.user.balance))+'<p>This fee uses fictional House credits. No Ethereum contract is started. No artwork was submitted or credits deducted.</p>'+btn('Check balance again','checkListing()')+btn('Back to studio','studio()',''))
+  return pop('Listing fee required',line('Listing fee',cash(s.cfg.gas)+' · '+usd(s.cfg.gas/1e6))+line('Available',cash(s.user.balance))+line('Shortfall',cash(s.cfg.gas-s.user.balance))+'<p>Add funds in Wallet so the listing fee can be paid. No artwork was submitted.</p>'+btn('Check balance again','checkListing()')+btn('Back to studio','studio()',''))
  }
- pop('List artwork',balance()+field('Title','title','maxlength=65')+file+amount('Asking price in credits')+'<p>Listing fee · '+cash(s.cfg.gas)+' ('+usd(s.cfg.gas/1e6)+') deducted on submission. No blockchain minting or refund on decline.</p><label><input required name=rights type=checkbox style="display:inline;width:auto"> I own this artwork and allow public display.</label>'+btn('Submit artwork'),d=>send('Art',{...d,quote:s.cfg.gas,cents:s.cfg.cents}))
+ listingCount=1
+ pop('List artwork',listingForm(),()=>{})
+ $('form').onsubmit=e=>{e.preventDefault();submitListing(e.target)}
+}
+function addArtwork(){
+ if(listingCount>=8)return error(Error('You can include up to 8 artworks in one order.'))
+ $('works').insertAdjacentHTML('beforeend',artworkBlock(listingCount++))
+ $('count').value=String(listingCount)
+}
+function removeArtwork(i){
+ const block=document.querySelector('[data-work="'+i+'"]')
+ if(block)block.remove()
+ listingCount=[...document.querySelectorAll('#works .work')].length
+ ;[...document.querySelectorAll('#works .work')].forEach((el,n)=>{
+  el.dataset.work=n
+  el.querySelector('h3').textContent='Artwork '+(n+1)
+  el.querySelectorAll('[name]').forEach(input=>input.name=input.name.replace(/\d+$/,String(n)))
+  const worth=el.querySelector('.eth-worth');if(worth)worth.dataset.eth=n
+  const remove=el.querySelector('button[type=button]');if(remove)remove.setAttribute('onclick','removeArtwork('+n+')')
+ })
+ $('count').value=String(listingCount)
+}
+async function submitListing(form){
+ if(busy)return
+ busy=true
+ try{
+  const body=new FormData(form)
+  body.set('count',String(listingCount))
+  body.set('quote',String(s.cfg.gas))
+  body.set('cents',String(s.cfg.cents))
+  const result=await api('Art',body)
+  await refresh()
+  pop('Listing received',
+   line('Order',esc(result.order_id))+
+   line('Contract',esc(result.contract_id))+
+   (result.artworks||[]).map(w=>line(esc(w.title),'$'+Number(w.dollars).toFixed(2)+' · '+(w.amount/1e6).toFixed(6)+' ETH')).join('')+
+   '<p>The listing fee is paid. Each artwork is entered into the private smart contract for this order. The house purchases the work and controls full ownership of the artwork, NFT, and its use.</p>'+
+   btn('Back to studio','studio()'))
+ }catch(e){error(e)}finally{busy=false}
 }
 const labels=['Virtual ETH wallet','Virtual bank · Nigeria','Virtual bank · Ghana'];
 function displayRecord(v){
@@ -149,7 +218,13 @@ function withdraw(){
  pop('Confirm virtual withdrawal',line('Amount',cash(n))+line('Fee',cash(fee))+line('Net',cash(n-fee)+' · '+usd((n-fee)/1e6))+sub(esc(d.title))+btn('Submit request'),()=>send('Withdrawal',{...d,quote:fee,cents:s.cfg.cents},wallet))
  })
 }
-m.addEventListener('input',e=>{if(e.target.name==='amount'&&$('quote'))$('quote').textContent=e.target.value?'Estimate · '+usd(Number(e.target.value)):''})
+m.addEventListener('input',e=>{
+ if(e.target.name==='amount'&&$('quote'))$('quote').textContent=e.target.value?'Estimate · '+usd(Number(e.target.value)):''
+ if(/^dollars\d+$/.test(e.target.name)){
+  const box=document.querySelector('[data-eth="'+e.target.name.slice(7)+'"]')
+  if(box)box.textContent=ethWorth(e.target.value)
+ }
+})
 s.works=[...collection];render();refresh().then(()=>{if(s.user&&!s.user.admin)studio()}).catch(error)
 
 async function checkListing(){try{await refresh();listing()}catch(e){error(e)}}

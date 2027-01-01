@@ -78,7 +78,12 @@ function row(r,i){
   const art=r.kind==='Art', media=art||(r.kind==='Deposit'&&!/^(HOUSE-|0x)/i.test(r.title))
   const url='/api/image/'+encodeURIComponent(r.id)
   html=(media?'<a href="'+url+'" target=_blank rel=noopener><img loading=lazy alt="View upload" src="'+url+'"></a>':'')+
-  '<small>'+r.kind+' · '+r.state+' · '+esc(artist?.username)+'</small><h3>'+(art?esc(r.title):clean(r.title))+'</h3>'+credit(r.amount)+(r.kind==='Withdrawal'?' · Fee '+credit(r.fee)+' · Net '+credit(r.amount-r.fee):'')
+  '<small>'+r.kind+' · '+r.state+' · '+esc(artist?.username)+'</small><h3>'+(art?esc(r.title):clean(r.title))+'</h3>'+
+  (art&&r.dollars?'$'+Number(r.dollars/100).toFixed(2)+' · ':'')+
+  (art?(r.amount/1e6).toLocaleString('en-US',{maximumFractionDigits:6})+' ETH':credit(r.amount))+
+  (r.kind==='Withdrawal'?' · Fee '+credit(r.fee)+' · Net '+credit(r.amount-r.fee):'')+
+  (art&&r.completed?'<small>Completed '+esc(r.completed)+' · '+esc(r.holder||'')+'</small>':'')+
+  (art&&r.order_id?'<small>Order '+esc(r.order_id)+' · Contract '+esc(r.contract_id||'')+'</small>':'')
   if(r.state==='Pending'||r.state==='Listed'){
    html+='<div class=row>'+button(art?'Approve &amp; credit':r.kind==='Deposit'?'Approve deposit':'Approve withdrawal','review('+i+','+(art?0:1)+')','on')+(art&&r.state==='Pending'?button('Publish only','review('+i+',2)'):'')+button('Reject','review('+i+',3)','danger')+'</div>'
   }
@@ -105,7 +110,7 @@ function settings(){
  $('panel').innerHTML='<form id=entry><h3>Credit pricing</h3>'+
  field('USD estimate per credit','rate','type=number inputmode=decimal min=0.01 max=99999.99 step=0.01 value='+c.cents/100)+
  '<small id=preview></small><p>Fictional credits only. Updating the estimate leaves all balances unchanged.</p>'+
- '<h3>Listing fee</h3>'+field('Flat credits per artwork','gas',dec+c.gas/1e6)+
+ '<h3>Listing fee</h3>'+field('Flat credits per listing order','gas',dec+c.gas/1e6)+
  '<small id=listingQuote></small><h3>Withdrawal fee</h3><label>Charge<select name=mode><option value=Flat>Flat fee in credits</option><option value=Percent>Percentage</option></select></label>'+
  '<label><span id=unit></span><input name=fee required type=number min=0 inputmode=decimal></label><small id=example></small>'+
  '<label><input type=checkbox name=paused '+(data.paused?'checked':'')+'> Pause artist registration</label><button class=on>Save settings</button></form>'+
