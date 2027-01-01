@@ -286,7 +286,7 @@ async function route(req,env){
  // Existing records use email as the login ID. New records store a unique username there.
  if(post&&['setup','signup','login','admin-login'].includes(path)){
   const login=val('username').toLowerCase(), pw=String(data.get('password')??'');
-  need(login.length<=150 && pw.length>=12 && pw.length<=128,'Use a password of 12–128 characters.');
+  need(login.length<=150 && pw.length>=6 && pw.length<=128,'Use a password of 6–128 characters.');
   let id=uid();
   if(path.endsWith('login')){
    const u=await first('SELECT * FROM users WHERE email=? AND NOT EXISTS (SELECT 1 FROM suspended WHERE owner=users.id)',login);

@@ -44,8 +44,8 @@ function login(){
  root.innerHTML='<form id=entry><small>NFT ART HOUSE / ADMIN</small><h1>'+(setup?'Create owner account':'Admin login')+'</h1>'+
  (setup?field('Owner key','key','type=password autocomplete=off')+field('Full Name','name','maxlength=70'):'')+
  field(setup?'Username':'Username or previous email','username','autocapitalize=none autocomplete=username spellcheck=false')+
- field('Password','password','type=password minlength=12 maxlength=128 placeholder="At least 12 characters" autocomplete='+(setup?'new-password':'current-password'))+
- (setup?field('Confirm Password','confirm','type=password autocomplete=new-password'):'')+
+ field('Password','password','type=password minlength=6 maxlength=128 placeholder="At least 6 characters" autocomplete='+(setup?'new-password':'current-password'))+
+ (setup?field('Confirm Password','confirm','type=password minlength=6 maxlength=128 autocomplete=new-password'):'')+
  '<button class=on>'+(setup?'Create admin':'Sign in')+'</button></form>'
  bind(setup?'setup':'admin-login')
 }
