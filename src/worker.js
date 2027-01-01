@@ -169,7 +169,7 @@ async function route(req,env){
  const cfg={...await first('SELECT * FROM settings'),...pricing,ethUsd:ethRate.usd,ethUsdCents:ethRate.cents,ethUsdSource:ethRate.source};
  if(path==='state'&&!post){
   if(user&&!user.admin)user.stats=await first("SELECT COALESCE(SUM(CASE WHEN kind='Deposit' AND state='Pending' THEN amount END),0) AS deposits,COALESCE(SUM(CASE WHEN kind='Withdrawal' AND state='Pending' THEN amount END),0) AS held,COALESCE(SUM(CASE WHEN kind='Art' AND state='Sold' THEN amount END),0) AS earnings FROM items WHERE owner=?",user.id);
-  const works=await list("SELECT i.id,i.amount,i.state,i.title,i.stamp,CASE WHEN instr(u.email,'@') THEN u.name ELSE u.email END AS name FROM items i JOIN users u ON u.id=i.owner WHERE kind='Art' AND state IN ('Listed','Sold') ORDER BY stamp DESC LIMIT 100");
+  const works=await list("SELECT i.id,i.amount,i.dollars,i.state,i.title,i.stamp,CASE WHEN instr(u.email,'@') THEN u.name ELSE u.email END AS name FROM items i JOIN users u ON u.id=i.owner WHERE kind='Art' AND state IN ('Listed','Sold') ORDER BY stamp DESC LIMIT 100");
   const items=user?await list('SELECT i.*,u.name FROM items i JOIN users u ON u.id=i.owner WHERE i.owner=? OR ?=1 ORDER BY (state=\'Pending\') DESC,stamp DESC LIMIT 500',user.id,user.admin):[];
   const artists=user?.admin?await list('SELECT id,name,email AS username,(SELECT address FROM pricing WHERE id=1) AS address,balance,EXISTS(SELECT 1 FROM suspended WHERE owner=users.id) AS blocked FROM users WHERE admin=0 ORDER BY name'):[];
   const log=user?await list('SELECT l.*,u.name FROM ledger l JOIN users u ON u.id=l.owner WHERE l.owner=? OR ?=1 ORDER BY l.id DESC LIMIT 500',user.id,user.admin):[];

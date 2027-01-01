@@ -65,6 +65,7 @@ try{
  await a('review',{id:artId,state:'Sold'});
  await a('review',{id:artId,state:'Sold'},400);
  await g('image/'+artId);
+ assert.equal((await g('state')).works.find(w=>w.title==='Pilot').dollars,dollarCents);
  const afterSale=artAmount;
  const sold=await b('state');
  assert.equal(sold.user.balance,afterSale);
