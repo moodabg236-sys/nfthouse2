@@ -16,5 +16,5 @@ const Desk={
  return '<nav class=rail aria-label="Dashboard">'+names.map(n=>'<button class="'+(n===active?'chosen':'')+'" onclick="'+fn+'(\''+n+'\')"><svg viewBox="0 0 24 24" aria-hidden=true><path d="'+this.paths[n]+'"/></svg>'+n+'</button>').join('')+'</nav>'
  },
  price(c,n=1){return (c.cents*n/100).toLocaleString('en-US',{style:'currency',currency:'USD'})},
- info(c){return '<div class=info><span>Practice mode</span>1 credit ≈ '+this.price(c)+' · No cash value</div>'}
+ info(c){return '<div class=info>1 credit ≈ '+this.price(c)+'</div>'}
 }
