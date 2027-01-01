@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id), root=$('root')
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-const credit=n=>(n/1e6).toLocaleString('en-US',{maximumFractionDigits:6})+' ETH'
+const credit=n=>(n/1e6).toLocaleString('en-US',{maximumFractionDigits:6})+' credits'
 const clean=v=>esc(v).replace(/Test (?=ETH wallet|bank)/g,'Virtual ').replace(/TEST-ETH-([A-Z0-9]+)-VOID/g,'Credit reference $1')
 const tabs=['Inbox','Artworks','Deposits','Withdrawals','Artists','Ledger','Audit','Settings']
 let data,tab='Inbox',busy=false,visible=[],limit=30
@@ -45,8 +45,12 @@ function login(){
  bind(setup?'setup':'admin-login')
 }
 function show(name){
- tab=name;limit=30
- root.innerHTML='<h1>House overview</h1><div class=stats>'+[['Pending',data.totals.pending||0],['Artists',data.artists.length],['Art sales',credit(data.totals.sales)],['All requests',data.totals.requests]].map(([k,v])=>'<div><small>'+k+'</small>'+v+'</div>').join('')+'</div><nav>'+tabs.map((t,i)=>button(t,'show(tabs['+i+'])',t===name?'on':'')).join('')+'</nav><section id=panel></section>'
+ tab=name;limit=30;document.documentElement.scrollTop=0
+ const c=data.cfg
+ const panels='<aside><h2>House settings</h2><div class=box><small>USD per credit</small><h3>'+Desk.price(c)+'</h3><small>Listing fee</small><h3>'+credit(c.gas)+'</h3><small>Network</small><h3>'+esc(c.network)+'</h3><small>Deposit ID</small><h3>'+esc(c.address)+'</h3>'+button('Edit settings','show(tabs[7])')+'</div><h2>Recent activity</h2>'+data.actions.slice(0,4).map(x=>'<div class=box>'+clean(x.action)+'<small>'+x.stamp+' UTC</small></div>').join('')+'</aside>'
+ root.innerHTML='<div class=shell>'+Desk.nav(tabs,name,'show')+'<div><div class=banner><h1>Admin desk</h1><span>'+Number(data.totals.pending||0)+' requests awaiting review</span>'+button('Review inbox','show(tabs[0])','lime')+'</div>'+Desk.info(c)+'<div class=stats>'+[['Pending',data.totals.pending||0],['Artists',data.artists.length],['Art sales',credit(data.totals.sales)],['All requests',data.totals.requests]].map(([k,v])=>'<div><small>'+k+'</small>'+v+'</div>').join('')+'</div><div class=split><div><h2>'+name+'</h2><section id=panel></section></div>'+panels+'</div></div></div>'
+ const active=root.querySelector('.chosen')
+ if(active)active.parentNode.scrollLeft=active.offsetLeft-90
  if(name==='Settings')return settings()
  const states=name==='Artists'?['Active','Suspended']:name==='Artworks'?['Pending','Listed','Sold','Rejected']:['Deposits','Withdrawals'].includes(name)?['Pending','Approved','Rejected']:[]
  $('panel').innerHTML='<div class=row><input type=search id=q aria-label="Search" placeholder="Search '+name.toLowerCase()+'" oninput="filterRows()"><select id=filter aria-label="Status" onchange="filterRows()" '+(states.length?'':'hidden')+'><option value="">All statuses</option>'+states.map(t=>'<option>'+t+'</option>').join('')+'</select>'+button('Export JSON','downloadRows()')+'</div><p><small id=count></small></p><div id=rows></div>'
@@ -91,14 +95,15 @@ function access(i){
  if(confirm(action+' access for '+a.username+'?'))run('access',{id:a.id,action})
 }
 function adjust(i){
- const a=visible[i]
- $('panel').innerHTML='<form id=entry><h2>'+esc(a.username)+'</h2>Available · '+credit(a.balance)+'<label>Action<select name=direction><option>Add</option><option>Remove</option></select></label>'+field('Amount in virtual ETH','amount','type=number min=0.000001 step=0.000001 max=999999')+field('Reason visible to artist','note','maxlength=100')+'<button class=on>Apply adjustment</button> '+button('Cancel','show(tab)')+'</form>'
+ const a=visible[i];document.documentElement.scrollTop=0
+ $('panel').innerHTML='<form id=entry><h2>'+esc(a.username)+'</h2>Available · '+credit(a.balance)+'<label>Action<select name=direction><option>Add</option><option>Remove</option></select></label>'+field('Amount in credits','amount','type=number min=0.000001 step=0.000001 max=999999')+field('Reason visible to artist','note','maxlength=100')+'<button class=on>Apply adjustment</button> '+button('Cancel','show(tab)')+'</form>'
  bind('adjust',{id:a.id})
 }
 function settings(){
  const c=data.cfg
- $('panel').innerHTML='<form id=entry><h2>House settings</h2><label><input type=checkbox name=paused '+(data.paused?'checked':'')+'> Pause artist registration</label>'+field('Listing charge in virtual ETH','gas','type=number min=0 step=0.000001 value='+c.gas/1e6)+'<label>Withdrawal fee type<select name=mode><option>Percent</option><option>Flat</option></select></label>'+field('Percentage or flat virtual ETH','fee','type=number min=0 step=0.000001 value='+c.fee/(c.mode==='Flat'?1e6:100))+'<button class=on>Save settings</button></form>'
+ $('panel').innerHTML='<form id=entry><h3>Credit pricing</h3>'+field('USD per credit','rate','type=number min=0.01 max=99999.99 step=0.01 value='+c.cents/100+' oninput="previewPrice(this)"')+'<small id=preview></small><p>Display estimate only. Existing credit balances stay the same.</p><h3>Shared deposit details</h3>'+field('Internal network','network','maxlength=30 value="'+esc(c.network)+'"')+field('House deposit ID','address','maxlength=30 value="'+esc(c.address)+'"')+'<small>Use a name beginning with House and an ID beginning with HOUSE-. These details appear for every artist.</small><h3>Access and fees</h3><label><input type=checkbox name=paused '+(data.paused?'checked':'')+'> Pause artist registration</label>'+field('Listing fee in credits','gas','type=number min=0 step=0.000001 value='+c.gas/1e6)+'<label>Withdrawal fee type<select name=mode><option>Percent</option><option>Flat</option></select></label>'+field('Percentage or flat credits','fee','type=number min=0 step=0.000001 value='+c.fee/(c.mode==='Flat'?1e6:100))+'<button class=on>Save settings</button></form>'
  $('entry').elements.mode.value=c.mode
+ previewPrice($('entry').elements.rate)
  bind('settings',{label:c.label})
 }
 function downloadRows(){
@@ -107,3 +112,5 @@ function downloadRows(){
  link.download='house-'+tab+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000)
 }
 run()
+
+function previewPrice(input){$('preview').textContent=input.validity.valid?'10 credits ≈ '+Desk.price({cents:Math.round(input.value*100)},10):'Enter a positive dollar value.'}

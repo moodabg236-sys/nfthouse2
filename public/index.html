@@ -6,8 +6,8 @@
  <meta name="theme-color" content="#ffffff">
  <title>NFT Art House · Digital art collection</title>
  <link rel="stylesheet" href="/forms.css">
- <link rel="stylesheet" href="/style.css?v=31">
-</head>
+ <link rel="stylesheet" href="/style.css?v=40">
+<link rel=stylesheet href="/desk.css?v=40"></head>
 <body>
 <div id=scroll>
 <header><div class="wrap row">
@@ -28,7 +28,7 @@
  <div id="notice" role="status"></div>
  <section id=collection>
   <div class=row><h2>Collection</h2><button class="all pill" onclick="gallery(!expanded)">View all</button></div>
-  <p class=muted>Virtual ETH credits have no cash value. No funds or NFTs are transferred.</p>
+  <p class=muted>House credits have no cash value. No funds or NFTs are transferred.</p>
   <div id=cards class=grid></div>
  </section>
 </main>
@@ -42,5 +42,5 @@
 </div></footer>
 </div>
 <nav class=dock aria-label="Mobile"><button data-icon=home onclick="home()">Home</button><button data-icon=search onclick="searchArt()">Search</button><button class=create aria-label="List artwork" data-icon=plus onclick="listing()"></button><button data-icon=wallet onclick="wallet()">Wallet</button><button data-icon=user onclick="studio()">Studio</button></nav>
-<dialog id=modal></dialog><script src="/app.js?v=31"></script>
+<section id=office hidden></section><dialog id=modal></dialog><script src="/desk.js?v=40"></script><script src="/app.js?v=40"></script>
 </body></html>
