@@ -1,0 +1,10 @@
+CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, name TEXT, email TEXT UNIQUE, password TEXT, admin INTEGER, balance INTEGER DEFAULT 0 CHECK(balance BETWEEN 0 AND 9000000000000));
+CREATE UNIQUE INDEX IF NOT EXISTS single_owner ON users(admin) WHERE admin=1;
+CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, owner TEXT REFERENCES users(id), expires INTEGER);
+CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY, label TEXT, gas INTEGER, mode TEXT, fee INTEGER);
+INSERT OR IGNORE INTO settings VALUES(1,'HOUSE01',2000,'Percent',200);
+CREATE TABLE IF NOT EXISTS items(id TEXT PRIMARY KEY, owner TEXT REFERENCES users(id), kind TEXT, title TEXT, amount INTEGER, fee INTEGER, state TEXT DEFAULT 'Pending', stamp TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS ledger(id INTEGER PRIMARY KEY, owner TEXT REFERENCES users(id), amount INTEGER, note TEXT, stamp TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TRIGGER IF NOT EXISTS apply_change AFTER INSERT ON ledger BEGIN UPDATE users SET balance=balance+NEW.amount WHERE id=NEW.owner; END;
+CREATE TRIGGER IF NOT EXISTS reserve_credit AFTER INSERT ON items WHEN NEW.kind!='Deposit' BEGIN INSERT INTO ledger(owner,amount,note) VALUES(NEW.owner,CASE WHEN NEW.kind='Art' THEN -NEW.fee ELSE -NEW.amount END,CASE WHEN NEW.kind='Art' THEN 'Listing · '||NEW.title ELSE 'Withdrawal reserved' END); END;
+CREATE TRIGGER IF NOT EXISTS credit_once AFTER UPDATE OF state ON items WHEN (NEW.kind='Deposit' AND NEW.state='Approved') OR (NEW.kind='Art' AND NEW.state='Sold') OR (NEW.kind='Withdrawal' AND NEW.state='Rejected') BEGIN INSERT INTO ledger(owner,amount,note) VALUES(NEW.owner,NEW.amount,NEW.kind||' · '||NEW.state||' · '||NEW.title); END;
