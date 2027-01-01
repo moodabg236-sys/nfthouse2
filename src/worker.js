@@ -11,6 +11,162 @@ function units(v){
 const ethAddress=v=>/^0x[0-9a-fA-F]{40}$/.test(v);
 const houseId=v=>/^HOUSE-[A-Z0-9-]{3,24}$/.test(v);
 const imageType=b=>b[0]===255&&b[1]===216&&b[2]===255?'image/jpeg':b[0]===137&&b[1]===80&&b[2]===78&&b[3]===71?'image/png':null;
+const ART_PHOTO_MAX=99000000;
+const ART_ORDER_MAX=99500000;
+const ART_PHOTO_MSG='Upload a clear JPG or PNG photo of each artwork, up to 99 MB.';
+const ART_ORDER_MSG='Keep this listing order under 99.5 MB in total.';
+function multipartBoundary(type){
+ const match=String(type||'').match(/boundary=(?:"([^"]+)"|([^;,\s]+))/i);
+ return match&&(match[1]||match[2]||'').trim();
+}
+function concatBytes(a,b){
+ const out=new Uint8Array(a.length+b.length);out.set(a);out.set(b,a.length);return out;
+}
+function indexOfBytes(hay,needle,from=0){
+ outer:for(let i=from;i<=hay.length-needle.length;i++){
+  for(let j=0;j<needle.length;j++)if(hay[i+j]!==needle[j])continue outer;
+  return i;
+ }
+ return -1;
+}
+async function parseArtForm(req,env){
+ const boundary=multipartBoundary(req.headers.get('content-type'));
+ need(boundary&&req.body,'Submit the listing as a form upload.');
+ const encoder=new TextEncoder(),decoder=new TextDecoder();
+ const dashBoundary=encoder.encode('--'+boundary);
+ const marker=concatBytes(encoder.encode('\r\n'),dashBoundary);
+ const headerEnd=encoder.encode('\r\n\r\n');
+ const reader=req.body.getReader();
+ const fields=Object.create(null),files=Object.create(null),stored=[];
+ let parts=[],partsLen=0,total=0,buf=new Uint8Array(0);
+ const compact=()=>{
+  if(!parts.length)return buf;
+  const joined=new Uint8Array(partsLen);let offset=0;
+  for(const part of parts){joined.set(part,offset);offset+=part.length}
+  buf=buf.length?concatBytes(buf,joined):joined;
+  parts=[];partsLen=0;
+  return buf;
+ };
+ const pull=async()=>{
+  const {done,value}=await reader.read();
+  if(done)return false;
+  total+=value.byteLength;
+  need(total<=ART_ORDER_MAX,ART_ORDER_MSG);
+  parts.push(value);partsLen+=value.byteLength;
+  return true;
+ };
+ const ensure=async n=>{
+  compact();
+  while(buf.length<n){need(await pull(),'The listing upload was incomplete.');compact()}
+ };
+ const drop=n=>{buf=buf.subarray(n)};
+ try{
+  while(indexOfBytes(compact(),dashBoundary)<0){
+   need(buf.length<8192,'Submit the listing as a form upload.');
+   need(await pull(),'The listing upload was incomplete.');
+  }
+  compact();
+  drop(indexOfBytes(buf,dashBoundary)+dashBoundary.length);
+  while(true){
+   await ensure(2);
+   if(buf[0]===45&&buf[1]===45)break;
+   need(buf[0]===13&&buf[1]===10,'Submit the listing as a form upload.');
+   drop(2);
+   while(indexOfBytes(compact(),headerEnd)<0){
+    need(buf.length<16384,'Submit the listing as a form upload.');
+    need(await pull(),'The listing upload was incomplete.');
+   }
+   compact();
+   const split=indexOfBytes(buf,headerEnd);
+   const header=decoder.decode(buf.subarray(0,split));
+   drop(split+4);
+   const name=(header.match(/name="([^"]+)"/i)||header.match(/name=([^;\s]+)/i)||[])[1];
+   need(name,'Submit the listing as a form upload.');
+   if(/filename=/i.test(header)){
+    const id=uid(),key='Art/'+id,partSize=5242880;
+    let size=0,prefix=new Uint8Array(0),type=null,upload=null,partNo=1,held=[],heldLen=0;
+    const uploaded=[];
+    const openUpload=async()=>{
+     if(upload)return;
+     type=imageType(prefix);
+     need(type,'Upload a clear JPG or PNG photo of each artwork.');
+     upload=await env.MEDIA.createMultipartUpload(key,{httpMetadata:{contentType:type}});
+     stored.push(key);
+    };
+    const takeHeld=n=>{
+     const out=new Uint8Array(n);let offset=0;
+     while(offset<n){
+      const piece=held[0],needBytes=n-offset;
+      if(piece.length<=needBytes){out.set(piece,offset);offset+=piece.length;held.shift()}
+      else{out.set(piece.subarray(0,needBytes),offset);held[0]=piece.subarray(needBytes);offset+=needBytes}
+     }
+     heldLen-=n;
+     return out;
+    };
+    const flushParts=async final=>{
+     if(prefix.length)await openUpload();
+     while(heldLen>=partSize||(final&&heldLen>0)){
+      const body=takeHeld(final&&heldLen<partSize?heldLen:partSize);
+      uploaded.push(await upload.uploadPart(partNo++,body));
+      if(final)break;
+     }
+    };
+    const take=async chunk=>{
+     if(!chunk.byteLength)return;
+     size+=chunk.byteLength;
+     need(size<=ART_PHOTO_MAX,ART_PHOTO_MSG);
+     if(prefix.length<4)prefix=concatBytes(prefix,chunk.subarray(0,Math.min(chunk.byteLength,4-prefix.length)));
+     held.push(chunk.slice());heldLen+=chunk.byteLength;
+     if(heldLen>=partSize)await flushParts(false);
+    };
+    while(true){
+     compact();
+     const idx=indexOfBytes(buf,marker);
+     if(idx>=0){
+      await take(buf.subarray(0,idx));
+      drop(idx+marker.length);
+      break;
+     }
+     if(buf.length>marker.length){
+      await take(buf.subarray(0,buf.length-marker.length));
+      buf=buf.subarray(buf.length-marker.length);
+     }
+     need(await pull(),'The listing upload was incomplete.');
+    }
+    need(size>0&&size<=ART_PHOTO_MAX,ART_PHOTO_MSG);
+    await flushParts(true);
+    await upload.complete(uploaded);
+    if(!(name in files))files[name]={size,type,key,id};
+   }else{
+    const chunks=[];let size=0;
+    while(true){
+     compact();
+     const idx=indexOfBytes(buf,marker);
+     if(idx>=0){
+      chunks.push(buf.slice(0,idx));size+=idx;drop(idx+marker.length);break;
+     }
+     if(buf.length>marker.length){
+      const keep=buf.length-marker.length;
+      chunks.push(buf.slice(0,keep));size+=keep;buf=buf.subarray(keep);
+     }
+     need(size<=10000,'Submit the listing as a form upload.');
+     need(await pull(),'The listing upload was incomplete.');
+    }
+    need(size<=10000,'Submit the listing as a form upload.');
+    const value=new Uint8Array(size);let offset=0;
+    for(const chunk of chunks){value.set(chunk,offset);offset+=chunk.length}
+    if(!(name in fields))fields[name]=decoder.decode(value);
+   }
+  }
+  return {form:{
+   get(k){return k in files?files[k]:(k in fields?fields[k]:null)},
+   has(k){return k in files||k in fields}
+  },stored};
+ }catch(e){
+  for(const key of stored)await env.MEDIA.delete(key);
+  throw e;
+ }
+}
 const hex=n=>{const b=new Uint8Array(n);crypto.getRandomValues(b);return [...b].map(x=>x.toString(16).padStart(2,'0')).join('')};
 const orderId=()=>'ORD-'+hex(8).toUpperCase();
 const contractId=()=>'0x'+hex(20);
@@ -60,9 +216,13 @@ async function route(req,env){
  need(post || req.method==='GET');
  if(post){
   need(req.headers.get('origin')===url.origin && req.headers.get('X-House')==='pilot','Invalid request',403);
-  need(Number(req.headers.get('content-length')||Infinity)<(path==='Art'?34000000:4500000),path==='Art'?'Keep each photo under 4 MB.':'Use an image under 4 MB.');
+  if(path==='Art'){
+   const length=req.headers.get('content-length');
+   need(length!=null&&Number(length)<=ART_ORDER_MAX,ART_ORDER_MSG);
+  }else need(Number(req.headers.get('content-length')||Infinity)<4500000,'Use an image under 4 MB.');
  }
- const data=post?await req.formData():null;
+ let data=post&&path!=='Art'?await req.formData():null;
+ let artStored=[];
  const val=k=>String(data?.get(k)??'').trim();
  if(path==='setup'&&post){
   need(env.OWNER_KEY?.length>=20&&val('key')===env.OWNER_KEY,'Check the owner key.',403);
@@ -178,6 +338,10 @@ async function route(req,env){
   return json({actions,totals,paused,works,items,artists,log,cfg,user:user||null});
  }
  need(post&&user,'Sign in again',401);
+ if(path==='Art'&&!user.admin){
+  const parsed=await parseArtForm(req,env);
+  data=parsed.form;artStored=parsed.stored;
+ }
  if(path==='logout'){
   await stmt('DELETE FROM sessions WHERE id=?',cookie).run();return json({ok:true},200,setCookie('',0));
  }
@@ -230,44 +394,41 @@ async function route(req,env){
   const kind=path,id=uid();
   need(['Art','Deposit','Withdrawal'].includes(kind));
   if(kind==='Art'){
-   const count=Number(val('count')||1);
-   need(Number.isInteger(count)&&count>=1&&count<=8,'List between 1 and 8 artworks in one order.');
-   need(user.balance>=cfg.gas,'You need 100 credits for the listing fee.');
-   need(val('rights')==='on'&&val('quote')===String(cfg.gas),'Confirm the listing details and the 100 credit listing fee.');
-   const works=[];
-   for(let i=0;i<count;i++){
-    const title=val('title'+i)||(i===0?val('title'):'');
-    const description=val('description'+i)||(i===0?val('description'):'');
-    const completed=val('completed'+i)||(i===0?val('completed'):'');
-    const holder=val('holder'+i)||(i===0?val('holder'):'');
-    const dollars=val('dollars'+i)||(i===0?val('dollars'):'');
-    const file=data.get('photo'+i)||(i===0?data.get('photo'):null);
-    need(title&&title.length<=65,'Enter a title for each artwork.');
-    need(description&&description.length<=500,'Enter a description for each artwork.');
-    need(validCompleted(completed),'Enter the date each original artwork was completed.');
-    need(['Original owner','Reseller'].includes(holder),'Say whether you are the original owner or a reseller for each artwork.');
-    const cents=dollarsToCents(dollars);
-    need(file instanceof File && file.size<=4000000,'Upload a clear JPG or PNG photo of each artwork, up to 4 MB.');
-    const buf=await file.arrayBuffer(),b=new Uint8Array(buf),type=imageType(b);
-    need(type,'Upload a clear JPG or PNG photo of each artwork.');
-    works.push({id:uid(),title,description,completed,holder,cents,amount:ethUnits(cents,ethRate.cents),buf,type});
-   }
-   const order=orderId(),contract=contractId(),stored=[];
    try{
-    for(const work of works){
-     await env.MEDIA.put('Art/'+work.id,work.buf,{httpMetadata:{contentType:work.type}});
-     stored.push(work.id);
+    const count=Number(val('count')||1);
+    need(Number.isInteger(count)&&count>=1&&count<=8,'List between 1 and 8 artworks in one order.');
+    need(user.balance>=cfg.gas,'You need 100 credits for the listing fee.');
+    need(val('rights')==='on'&&val('quote')===String(cfg.gas),'Confirm the listing details and the 100 credit listing fee.');
+    const works=[];
+    for(let i=0;i<count;i++){
+     const title=val('title'+i)||(i===0?val('title'):'');
+     const description=val('description'+i)||(i===0?val('description'):'');
+     const completed=val('completed'+i)||(i===0?val('completed'):'');
+     const holder=val('holder'+i)||(i===0?val('holder'):'');
+     const dollars=val('dollars'+i)||(i===0?val('dollars'):'');
+     const file=data.get('photo'+i)||(i===0?data.get('photo'):null);
+     need(title&&title.length<=65,'Enter a title for each artwork.');
+     need(description&&description.length<=500,'Enter a description for each artwork.');
+     need(validCompleted(completed),'Enter the date each original artwork was completed.');
+     need(['Original owner','Reseller'].includes(holder),'Say whether you are the original owner or a reseller for each artwork.');
+     const cents=dollarsToCents(dollars);
+     need(file&&file.key&&file.size>0&&file.size<=ART_PHOTO_MAX,ART_PHOTO_MSG);
+     need(file.type,'Upload a clear JPG or PNG photo of each artwork.');
+     works.push({id:file.id,title,description,completed,holder,cents,amount:ethUnits(cents,ethRate.cents),type:file.type});
     }
+    const order=orderId(),contract=contractId();
     const inserts=[stmt('INSERT INTO listing_orders(id,contract_id,owner,fee,eth_usd,artwork_count) VALUES(?,?,?,?,?,?)',order,contract,user.id,cfg.gas,ethRate.cents,count)];
     works.forEach((work,i)=>inserts.push(stmt('INSERT INTO items(id,owner,kind,title,amount,fee,completed,holder,dollars,eth_usd,order_id,contract_id,description) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? FROM settings WHERE label=? AND gas=? AND mode=? AND fee=? AND EXISTS(SELECT 1 FROM pricing WHERE cents=? AND address=? AND network=?)',work.id,user.id,'Art',work.title,work.amount,i?0:cfg.gas,work.completed,work.holder,work.cents,ethRate.cents,order,contract,work.description,cfg.label,cfg.gas,cfg.mode,cfg.fee,cfg.cents,cfg.address,cfg.network)));
     const results=await env.DB.batch(inserts);
     need(results.every(r=>r.meta.changes),'Settings changed. Please reload.');
+    artStored=[];
+    return json({ok:true,order_id:order,contract_id:contract,ethUsd:ethRate.usd,artworks:works.map(w=>({id:w.id,title:w.title,dollars:w.cents/100,amount:w.amount}))});
    }catch(e){
-    for(const item of stored)await env.MEDIA.delete('Art/'+item);
+    for(const key of artStored)await env.MEDIA.delete(key);
+    artStored=[];
     if(e instanceof Response)throw e;
     throw e;
    }
-   return json({ok:true,order_id:order,contract_id:contract,ethUsd:ethRate.usd,artworks:works.map(w=>({id:w.id,title:w.title,dollars:w.cents/100,amount:w.amount}))});
   }
   const amount=units(val('amount'));
   need(amount>0);
