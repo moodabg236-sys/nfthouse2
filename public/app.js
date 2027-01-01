@@ -140,7 +140,7 @@ async function copyWallet(){
 function deposit(){
  pop('Deposit credits',depositQR(s.cfg)+line('Network',esc(s.cfg.network))+line('Per credit',usd(1))+
  '<label>Wallet address<input id=address readonly value="'+esc(s.user.address)+'"></label>'+btn('Copy wallet address','copyWallet()','')+
- '<div id=copied role=status></div><p>Enter the amount to deposit into this wallet and submit it for approval. Credits appear after the House approves your request. This destination is for classroom deposits only. Never send cryptocurrency.</p>'+amount('Credits')+btn('Request deposit')+btn('Back to wallet','wallet()',''),d=>send('Deposit',{...d,address:s.user.address,cents:s.cfg.cents},wallet))
+ '<div id=copied role=status></div><p>Send the deposit to this Ethereum address, then enter the amount and submit it for approval. Credits appear after the House approves your request.</p>'+amount('Credits')+btn('Request deposit')+btn('Back to wallet','wallet()',''),d=>send('Deposit',{...d,address:s.user.address,cents:s.cfg.cents},wallet))
 }
 function withdraw(){
  pop('Request withdrawal',balance()+amount('Amount in credits')+select('Virtual destination','title',labels)+btn('Review'),d=>{
