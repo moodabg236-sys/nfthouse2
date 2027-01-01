@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#101014"><title>NFT ART HOUSE — NFT Marketplace</title><link rel=stylesheet href=forms.css><link rel=stylesheet href=style.css></head>
+<body>
+<header><div class="wrap row"><button class=logo onclick="home()"><svg viewBox="0 0 42 42" fill="none" stroke="currentColor" stroke-width="5"><path d="M4 35V14L20 4l17 10v21L13 20v16M28 23V11"/></svg>NFT ART HOUSE</button>
+<nav><button onclick="gallery()">Explore</button><button onclick="historyView()">Sales</button><button onclick="guide()">How it works</button><button onclick="studio()">Artist studio</button></nav>
+<div class=actions><button aria-label="Search artwork" data-icon=search onclick="searchArt()"></button><button id=signup class="pill dark" onclick="join()">Sign up</button><button aria-label=Menu data-icon=menu onclick="menu()"></button></div></div></header>
+<main><div id="notice" role="alert"></div><section class=hero><div class="wrap stage"><div class=intro>
+<div class=label><span></span> Ethereum marketplace <small>DEMO</small></div>
+<h1>Discover &amp; sell<br><em>unique NFTs.</em></h1>
+<p>Test the artist workflow with fictional ETH. No real payments or minting.</p>
+<div class=actions><button class="pill dark" onclick="listing()"><span data-icon=plus></span> List artwork</button><button class=pill onclick="gallery()">Explore NFTs</button></div>
+</div><div id=feature></div></div></section>
+<section id=collection class=wrap><div class=row><h2>Collection</h2><button class=all onclick="gallery(!expanded)">View all</button></div><div id=cards class=grid></div></section>
+</main>
+<footer class="wrap row"><span>Demo only · All sales, fees and balances are simulated.</span><button onclick="admin()">Account</button></footer>
+<div class=dock><button data-icon=home onclick="home()">Home</button><button data-icon=search onclick="searchArt()">Search</button><button class=create aria-label="List artwork" data-icon=plus onclick="listing()"></button><button data-icon=wallet onclick="wallet()">Wallet</button><button data-icon=user onclick="studio()">Studio</button></div>
+<dialog id=modal></dialog><script src=app.js></script></body></html>
