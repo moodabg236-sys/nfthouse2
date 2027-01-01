@@ -192,5 +192,19 @@ try{
  assert.match(midListed.order_id,/^ORD-[A-F0-9]{16}$/);
  const midItem=(await a('state')).items.find(i=>i.title==='Harbor study');
  assert.equal((await a('image/'+midItem.id)).byteLength,6000000);
- console.log('Passed account, access, deposit, sale, duplicate review, locked listing funds, contract withdrawals, Ethereum address, QR, dollar conversion, multi-artwork fee and listing field checks.');
+ const indexHtml=readFileSync('public/index.html','utf8');
+ const footer=indexHtml.slice(indexHtml.indexOf('<footer'));
+ assert.doesNotMatch(indexHtml,/Admin login|href="\/admin"|href='\/admin'/);
+ assert.doesNotMatch(footer,/Admin login|\/admin/);
+ assert.match(indexHtml,/select data-lang/);
+ assert.match(readFileSync('public/admin.html','utf8'),/House admin/);
+ const i18n=readFileSync('public/i18n.js','utf8');
+ for(const code of ['en','es','fr','pt','ar','zh','ja'])assert.match(i18n,new RegExp("code:'"+code+"'"));
+ assert.match(i18n,/nft-art-house-lang/);
+ for(const page of ['public/terms.html','public/privacy.html','public/artwork-policy.html']){
+  const html=readFileSync(page,'utf8');
+  assert.match(html,/select data-lang/);
+  assert.doesNotMatch(html,/Admin login|href="\/admin"/);
+ }
+ console.log('Passed account, access, deposit, sale, duplicate review, locked listing funds, contract withdrawals, Ethereum address, QR, dollar conversion, multi-artwork fee, listing field, language switcher and public admin-link checks.');
 }finally{await mf.dispose()}

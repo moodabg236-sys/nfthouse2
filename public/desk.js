@@ -12,8 +12,9 @@ const Desk={
  Audit:'M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9M12 7v6l4 2',
  Settings:'M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z'
  },
- nav(names,active,fn){
- return '<nav class=rail aria-label="Dashboard">'+names.map(n=>'<button class="'+(n===active?'chosen':'')+'" onclick="'+fn+'(\''+n+'\')"><svg viewBox="0 0 24 24" aria-hidden=true><path d="'+this.paths[n]+'"/></svg>'+n+'</button>').join('')+'</nav>'
+ nav(names,active,fn,label){
+ const title=typeof label==='function'?label:n=>n
+ return '<nav class=rail aria-label="'+(typeof t==='function'?t('dashboard'):'Dashboard')+'">'+names.map(n=>'<button class="'+(n===active?'chosen':'')+'" onclick="'+fn+'(\''+n+'\')"><svg viewBox="0 0 24 24" aria-hidden=true><path d="'+this.paths[n]+'"/></svg>'+title(n)+'</button>').join('')+'</nav>'
  },
  price(c,n=1){return (c.cents*n/100).toLocaleString('en-US',{style:'currency',currency:'USD'})},
  info(c){return '<div class=info>1 credit ≈ '+this.price(c)+'</div>'}

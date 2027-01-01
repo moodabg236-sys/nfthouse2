@@ -70,4 +70,5 @@ img.depositqr{width:174px;height:174px;object-fit:contain;background:white;margi
 .management .rail button{font-size:clamp(10px,3vw,12px);padding:5px 0;gap:2px}
 .management .shell>.rail+div:has(#entry) .banner,.management .shell>.rail+div:has(#entry) .stats{display:none}
 .topline .row{gap:5px}
+.topline .lang select{min-width:6.2rem}
 }
