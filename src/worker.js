@@ -21,8 +21,6 @@ async function route(req,env){
  const list=async(...a)=>(await stmt(...a).all()).results;
  const cookie=req.headers.get('Cookie')?.match(/(?:^|;\s*)house=([a-f0-9-]+)/)?.[1]||'';
  const setCookie=(id,ttl=28800)=>({'Set-Cookie':'house='+id+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age='+ttl});
- const configured=env.OWNER_KEY?.length>=20 && env.PILOT_CODE?.length>=8 && env.PILOT_CODE!==env.OWNER_KEY;
- if(!configured)return json({error:'The owner must configure OWNER_KEY and PILOT_CODE in Cloudflare first.'},503);
  const post=req.method==='POST';
  need(post || req.method==='GET');
  if(post){
@@ -32,32 +30,47 @@ async function route(req,env){
  const data=post?await req.formData():null;
  const val=k=>String(data?.get(k)??'').trim();
  if(path==='setup'&&post){
-  need(val('key')===env.OWNER_KEY,'Check the owner key.',403);
+  need(env.OWNER_KEY?.length>=20&&val('key')===env.OWNER_KEY,'Check the owner key.',403);
   await env.DB.exec(schema);
  }
  const ready=await first("SELECT name FROM sqlite_master WHERE type='table' AND name='users'");
  const owner=ready&&await first('SELECT id FROM users WHERE admin=1');
- if(!owner && path==='state')return json({setup:true});
+ if(!owner && path==='state')return json({setup:true,keyReady:env.OWNER_KEY?.length>=20});
  need(owner || (path==='setup'&&post),'Owner setup required');
- if(post&&['setup','signup','login'].includes(path)){
-  const email=val('email').toLowerCase(), pw=String(data.get('password')??'');
-  need(email.length<=150 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) && pw.length>=12 && pw.length<=128,'Use an email and a password of 12–128 characters.');
+ if(!await first("SELECT name FROM sqlite_master WHERE type='table' AND name='house_controls'")){
+  await env.DB.batch([
+   stmt('CREATE TABLE IF NOT EXISTS wallets(owner TEXT PRIMARY KEY REFERENCES users(id),address TEXT UNIQUE)'),
+   stmt('CREATE TABLE IF NOT EXISTS suspended(owner TEXT PRIMARY KEY REFERENCES users(id))'),
+   stmt('CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,action TEXT,stamp TEXT DEFAULT CURRENT_TIMESTAMP)'),
+   stmt('CREATE TABLE IF NOT EXISTS house_controls(id INTEGER PRIMARY KEY,paused INTEGER DEFAULT 0)'),
+   stmt('INSERT OR IGNORE INTO house_controls(id) VALUES(1)')
+  ]);
+ }
+ const {paused}=await first('SELECT paused FROM house_controls WHERE id=1');
+ const audit=text=>stmt('INSERT INTO audit(action) VALUES(?)',text);
+ // Existing records use email as the login ID. New records store a unique username there.
+ if(post&&['setup','signup','login','admin-login'].includes(path)){
+  const login=val('username').toLowerCase(), pw=String(data.get('password')??'');
+  need(login.length<=150 && pw.length>=12 && pw.length<=128,'Use a password of 12–128 characters.');
   let id=uid();
-  if(path==='login'){
-   const u=await first('SELECT * FROM users WHERE email=?',email);
+  if(path.endsWith('login')){
+   const u=await first('SELECT * FROM users WHERE email=? AND NOT EXISTS (SELECT 1 FROM suspended WHERE owner=users.id)',login);
    const hash=await password(pw,u?.id||id);
-   need(u&&u.password===hash,'Check your login.',403);id=u.id;
+   need(u&&u.password===hash&&u.admin===Number(path==='admin-login'),'Check your login and account access.',403);id=u.id;
   }else{
-   need(path==='setup'?!owner:val('code')===env.PILOT_CODE,'Check your pilot invitation.',403);
-   need(val('name')&&val('name').length<=42,'Enter a short name.');
-   const result=await stmt('INSERT OR IGNORE INTO users(id,name,email,password,admin) VALUES(?,?,?,?,?)',id,val('name'),email,await password(pw,id),Number(path==='setup')).run();
-   need(result.meta.changes,'Account already exists.');
+   need(path==='setup'?!owner:!paused,'Registration is closed.',403);
+   need(/^[a-z0-9_]{3,30}$/.test(login),'Choose 3–30 letters, numbers or underscores.');
+   need(pw===data.get('confirm'),'Passwords do not match.');
+   need(val('name')&&val('name').length<=70,'Enter your full name.');
+   const result=await stmt('INSERT OR IGNORE INTO users(id,name,email,password,admin) SELECT ?,?,?,?,? FROM house_controls WHERE id=1 AND (paused=0 OR ?=1)',id,val('name'),login,await password(pw,id),Number(path==='setup'),Number(path==='setup')).run();
+   need(result.meta.changes,'Username unavailable or registration closed.');
   }
   const token=uid();
   await env.DB.batch([stmt('DELETE FROM sessions WHERE expires<? OR id=?',Date.now(),cookie),stmt('INSERT INTO sessions VALUES(?,?,?)',token,id,Date.now()+28800000)]);
   return json({ok:true},200,setCookie(token));
  }
- const user=cookie&&await first('SELECT u.id,u.name,u.admin,u.balance FROM users u JOIN sessions s ON s.owner=u.id WHERE s.id=? AND s.expires>?',cookie,Date.now());
+ const user=cookie&&await first('SELECT u.id,u.name,u.admin,u.balance FROM users u JOIN sessions s ON s.owner=u.id WHERE s.id=? AND s.expires>? AND NOT EXISTS (SELECT 1 FROM suspended WHERE owner=u.id)',cookie,Date.now());
+ if(user&&!user.admin)user.address=(await first('SELECT address FROM wallets WHERE owner=?',user.id))?.address;
  if(path.startsWith('image/')){
   const id=path.slice(6);
   const row=await first('SELECT * FROM items WHERE id=?',id);
@@ -68,45 +81,62 @@ async function route(req,env){
  }
  const cfg=await first('SELECT * FROM settings');
  if(path==='state'&&!post){
-  const works=await list("SELECT i.id,i.amount,i.state,i.title,i.stamp,u.name FROM items i JOIN users u ON u.id=i.owner WHERE kind='Art' AND state IN ('Listed','Sold') ORDER BY stamp DESC LIMIT 100");
-  const items=user?await list('SELECT i.*,u.name FROM items i JOIN users u ON u.id=i.owner WHERE i.owner=? OR ?=1 ORDER BY (state=\'Pending\') DESC,stamp DESC LIMIT 150',user.id,user.admin):[];
-  const artists=user?.admin?await list('SELECT id,name,email,balance FROM users WHERE admin=0 ORDER BY name LIMIT 200'):[];
-  const log=user?await list('SELECT l.*,u.name FROM ledger l JOIN users u ON u.id=l.owner WHERE l.owner=? OR ?=1 ORDER BY l.id DESC LIMIT 60',user.id,user.admin):[];
-  return json({works,items,artists,log,cfg,user:user||null});
+  if(user&&!user.admin)user.stats=await first("SELECT COALESCE(SUM(CASE WHEN kind='Deposit' AND state='Pending' THEN amount END),0) AS deposits,COALESCE(SUM(CASE WHEN kind='Withdrawal' AND state='Pending' THEN amount END),0) AS held,COALESCE(SUM(CASE WHEN kind='Art' AND state='Sold' THEN amount END),0) AS earnings FROM items WHERE owner=?",user.id);
+  const works=await list("SELECT i.id,i.amount,i.state,i.title,i.stamp,CASE WHEN instr(u.email,'@') THEN u.name ELSE u.email END AS name FROM items i JOIN users u ON u.id=i.owner WHERE kind='Art' AND state IN ('Listed','Sold') ORDER BY stamp DESC LIMIT 100");
+  const items=user?await list('SELECT i.*,u.name FROM items i JOIN users u ON u.id=i.owner WHERE i.owner=? OR ?=1 ORDER BY (state=\'Pending\') DESC,stamp DESC LIMIT 500',user.id,user.admin):[];
+  const artists=user?.admin?await list('SELECT id,name,email AS username,(SELECT address FROM wallets WHERE owner=users.id) AS address,balance,EXISTS(SELECT 1 FROM suspended WHERE owner=users.id) AS blocked FROM users WHERE admin=0 ORDER BY name'):[];
+  const log=user?await list('SELECT l.*,u.name FROM ledger l JOIN users u ON u.id=l.owner WHERE l.owner=? OR ?=1 ORDER BY l.id DESC LIMIT 500',user.id,user.admin):[];
+  const actions=user?.admin?await list('SELECT * FROM audit ORDER BY id DESC LIMIT 200'):[];
+  const totals=user?.admin?await first("SELECT COUNT(*) AS requests, SUM(state='Pending') AS pending, SUM(CASE WHEN state='Sold' THEN amount ELSE 0 END) AS sales FROM items"):null;
+  return json({actions,totals,paused,works,items,artists,log,cfg,user:user||null});
  }
  need(post&&user,'Sign in again',401);
  if(path==='logout'){
   await stmt('DELETE FROM sessions WHERE id=?',cookie).run();return json({ok:true},200,setCookie('',0));
  }
  if(user.admin){
-  if(path==='settings'){
+  if(path==='access'){
+   const artist=await first('SELECT id,email FROM users WHERE id=? AND admin=0',val('id'));
+   need(artist&&['Suspend','Restore'].includes(val('action')));
+   const block=val('action')==='Suspend';
+   await env.DB.batch([stmt(block?'INSERT OR IGNORE INTO suspended VALUES(?)':'DELETE FROM suspended WHERE owner=?',artist.id),stmt('DELETE FROM sessions WHERE owner=?',artist.id),audit(val('action')+' · '+artist.email)]);
+  }else if(path==='settings'){
    const mode=val('mode'),fee=units(val('fee'));
-   need(/^[A-Z0-9]{2,16}$/.test(val('label'))&&['Percent','Flat'].includes(mode),'Use an uppercase test label.');
+   need(/^[A-Z0-9]{2,16}$/.test(val('label'))&&['Percent','Flat'].includes(mode),'Use an uppercase reference.');
    need(mode==='Flat'||(fee<1e8&&fee%10000===0),'Use a percentage below 100 with up to two decimal places.');
-   await stmt('UPDATE settings SET label=?,gas=?,mode=?,fee=?',val('label'),units(val('gas')),mode,mode==='Flat'?fee:fee/10000).run();
+   await env.DB.batch([stmt('UPDATE settings SET label=?,gas=?,mode=?,fee=?',val('label'),units(val('gas')),mode,mode==='Flat'?fee:fee/10000),
+    stmt('UPDATE house_controls SET paused=? WHERE id=1',Number(val('paused')==='on')),
+    audit('Settings · '+val('label')+' · listing '+val('gas')+' · '+mode+' '+val('fee')+' · signup '+(val('paused')==='on'?'closed':'open'))]);
   }else if(path==='adjust'){
    const amount=units(val('amount'));
-   need(amount>0&&val('note')&&val('note').length<=100&&await first('SELECT 1 FROM users WHERE id=? AND admin=0',val('id')));
-   await stmt('INSERT INTO ledger(owner,amount,note) VALUES(?,?,?)',val('id'),val('direction')==='Add'?amount:-amount,'Adjustment · '+val('note')).run();
+   need(['Add','Remove'].includes(val('direction'))&&amount>0&&val('note')&&val('note').length<=100&&await first('SELECT 1 FROM users WHERE id=? AND admin=0',val('id')));
+   await env.DB.batch([stmt('INSERT INTO ledger(owner,amount,note) VALUES(?,?,?)',val('id'),val('direction')==='Add'?amount:-amount,'Adjustment · '+val('note')),audit(val('direction')+' '+val('amount')+' · '+val('id')+' · '+val('note'))]);
   }else if(path==='review'){
    const item=await first('SELECT * FROM items WHERE id=?',val('id'));
    const next=val('state');
    need(item&&(item.kind==='Art'?['Listed','Sold','Rejected']:['Approved','Rejected']).includes(next));
-   const result=await stmt("UPDATE items SET state=?,stamp=CURRENT_TIMESTAMP WHERE id=? AND (state='Pending' OR (state='Listed' AND ?!='Listed'))",next,item.id,next).run();
+   const [result]=await env.DB.batch([stmt("UPDATE items SET state=?,stamp=CURRENT_TIMESTAMP WHERE id=? AND (state='Pending' OR (state='Listed' AND ?!='Listed'))",next,item.id,next),stmt('INSERT INTO audit(action) SELECT ? WHERE changes()>0',next+' · '+item.kind+' · '+item.title+' · '+item.id)]);
    need(result.meta.changes,'Already reviewed. Refresh the dashboard.');
   }else need(false);
  }else{
+  if(path==='wallet'){
+   await stmt('INSERT OR IGNORE INTO wallets VALUES(?,?)',user.id,'HOUSE-'+uid().toUpperCase()).run();
+   return json({ok:true});
+  }
   const kind=path,amount=units(val('amount')),id=uid();
   need(['Art','Deposit','Withdrawal'].includes(kind)&&amount>0);
   let title=val('title'),fee=0;
   if(kind==='Withdrawal'){
-   need(['Test bank · Nigeria','Test bank · Ghana','Test ETH wallet'].includes(title));
+   need(['Virtual bank · Nigeria','Virtual bank · Ghana','Virtual ETH wallet'].includes(title));
    fee=cfg.mode==='Flat'?cfg.fee:Math.round(amount*cfg.fee/10000);
    need(fee<amount&&amount<=user.balance&&String(fee)===val('quote'),'Check the amount, fee and available balance.');
+  }else if(kind==='Deposit'&&!data.get('photo')){
+   need(user.address&&user.address===val('address'),'Create your wallet first and use your House address.');
+   title=user.address;
   }else{
    if(kind==='Art'){
-    need(title&&title.length<=65&&val('rights')==='on'&&val('quote')===String(cfg.gas)&&user.balance>=cfg.gas,'Check the title, rights and test balance.');fee=cfg.gas;
-   }else title='TEST-ETH-'+cfg.label+'-VOID';
+    need(title&&title.length<=65&&val('rights')==='on'&&val('quote')===String(cfg.gas)&&user.balance>=cfg.gas,'Check the title, rights and available credits.');fee=cfg.gas;
+   }else title='Credit reference '+cfg.label;
    const file=data.get('photo');
    need(file instanceof File && file.size<=4000000,'Choose a JPG or PNG under 4 MB.');
    const buf=await file.arrayBuffer(),b=new Uint8Array(buf);
@@ -117,7 +147,7 @@ async function route(req,env){
   try{
    const result=await stmt('INSERT INTO items(id,owner,kind,title,amount,fee) SELECT ?,?,?,?,?,? FROM settings WHERE label=? AND gas=? AND mode=? AND fee=?',id,user.id,kind,title,amount,fee,cfg.label,cfg.gas,cfg.mode,cfg.fee).run();
    need(result.meta.changes,'Settings changed. Please reload.');
-  }catch(e){if(kind!=='Withdrawal')await env.MEDIA.delete(kind+'/'+id);throw e}
+  }catch(e){if(data.get('photo')&&kind!=='Withdrawal')await env.MEDIA.delete(kind+'/'+id);throw e}
  }
  return json({ok:true});
 }
@@ -125,7 +155,7 @@ export default {async fetch(req,env){
  try{return await route(req,env)}catch(e){
   if(e instanceof Response)return e;
   console.error(e.message);
-  if(String(e).includes('CHECK constraint'))return json({error:'Balance would be outside the test range.'},400);
+  if(String(e).includes('CHECK constraint'))return json({error:'Balance would be outside the allowed range.'},400);
   return json({error:'Service unavailable. Check D1 and R2 bindings.'},500);
  }
 }};
