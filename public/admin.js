@@ -47,7 +47,7 @@ function login(){
 function show(name){
  tab=name;limit=30;document.documentElement.scrollTop=0
  const c=data.cfg
- const panels='<aside><h2>House settings</h2><div class=box><small>USD per credit</small><h3>'+Desk.price(c)+'</h3><small>Listing fee</small><h3>'+credit(c.gas)+'</h3><small>Network</small><h3>'+esc(c.network)+'</h3><small>Deposit ID</small><h3>'+esc(c.address)+'</h3>'+button('Edit settings','show(tabs[7])')+'</div><h2>Recent activity</h2>'+data.actions.slice(0,4).map(x=>'<div class=box>'+clean(x.action)+'<small>'+x.stamp+' UTC</small></div>').join('')+'</aside>'
+ const panels='<aside><h2>House settings</h2><div class=box><small>USD per credit</small><h3>'+Desk.price(c)+'</h3><small>Listing fee</small><h3>'+credit(c.gas)+'</h3><small>Network</small><h3>'+esc(c.network)+'</h3><small>Wallet address</small><h3>'+esc(c.address)+'</h3>'+button('Edit settings','show(tabs[7])')+'</div><h2>Recent activity</h2>'+data.actions.slice(0,4).map(x=>'<div class=box>'+clean(x.action)+'<small>'+x.stamp+' UTC</small></div>').join('')+'</aside>'
  root.innerHTML='<div class=shell>'+Desk.nav(tabs,name,'show')+'<div><div class=banner><h1>Admin desk</h1><span>'+Number(data.totals.pending||0)+' requests awaiting review</span>'+button('Review inbox','show(tabs[0])','lime')+'</div>'+Desk.info(c)+'<div class=stats>'+[['Pending',data.totals.pending||0],['Artists',data.artists.length],['Art sales',credit(data.totals.sales)],['All requests',data.totals.requests]].map(([k,v])=>'<div><small>'+k+'</small>'+v+'</div>').join('')+'</div><div class=split><div><h2>'+name+'</h2><section id=panel></section></div>'+panels+'</div></div></div>'
  const active=root.querySelector('.chosen')
  if(active)active.parentNode.scrollLeft=active.offsetLeft-90
@@ -109,10 +109,11 @@ function settings(){
  '<small id=listingQuote></small><h3>Withdrawal fee</h3><label>Charge<select name=mode><option value=Flat>Flat fee in credits</option><option value=Percent>Percentage</option></select></label>'+
  '<label><span id=unit></span><input name=fee required type=number min=0 inputmode=decimal></label><small id=example></small>'+
  '<label><input type=checkbox name=paused '+(data.paused?'checked':'')+'> Pause artist registration</label><button class=on>Save settings</button></form>'+
- '<form id=details><h3>Shared mock wallet</h3><label>Network<select name=network>'+[...new Set(['House Ethereum mock','House Sepolia mock','House internal',c.network])].map(n=>'<option>'+esc(n)+'</option>').join('')+'</select></label>'+
- field('Mock address','address','maxlength=30 autocomplete=off autocapitalize=characters value="'+esc(c.address)+'"')+
+ '<form id=details><h3>Shared wallet</h3>'+
+ field('Network','network','maxlength=30 placeholder="Ethereum" autocomplete=off')+
+ field('Wallet address','address','maxlength=30 autocomplete=off autocapitalize=characters value="'+esc(c.address)+'"')+
  '<small>Use HOUSE- followed by 3–24 uppercase letters, digits or hyphens. Example: HOUSE-ETH-2048.</small>'+
- '<label>Upload QR image<input type=file id=qrfile accept="image/png,image/jpeg"></label><small>Use a QR containing only a HOUSE- ID. Uploading fills in the address. The app saves its text and redraws the QR for all artists. The original image stays on your device.</small><div role=status id=qrstatus></div><div id=qrpreview></div><button class=on id=savewallet>Save wallet details</button></form>'
+ '<label>Upload QR code<input type=file id=qrfile accept="image/png,image/jpeg"></label><small>Use a QR containing only a HOUSE- ID. Uploading fills in the address. The app saves its text and redraws the QR for all artists. The original image stays on your device.</small><div role=status id=qrstatus></div><div id=qrpreview></div><button class=on id=savewallet>Save wallet details</button></form>'
  const address=$('details').elements.address
  $('details').elements.network.value=c.network
  function previewQR(){
