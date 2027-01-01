@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>House admin · NFT Art House</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1140px;padding:0 5% 80px;font:16px/1.5 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;background:#f6faf7;color:#102e22}
+header,.row,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between;padding:22px 0;border-bottom:1px solid #cfdfd7}a{color:#006b42}header a{text-decoration:none;font-size:19px;letter-spacing:-.7px}
+small,label{display:block;color:#496759;font-size:14px}label{margin:15px 0}
+button,input,select{font:inherit;border:1px solid #cadaD1;background:white;color:inherit;border-radius:13px;padding:11px 15px;max-width:100%}
+button{cursor:pointer;font-size:15px;border-radius:24px}button:hover,.on{background:#006240;color:white;border-color:#006240}button:disabled{opacity:.55}.danger{color:#983127}.danger:hover{background:#903123;color:white}
+input,select{width:100%;margin-top:5px}input[type=checkbox]{width:auto}h1,h2,h3{font-weight:500;line-height:1.15;letter-spacing:-.04em}h1{font-size:clamp(30px,5vw,44px)}h2,h3{margin:0 0 8px}
+article,form,.stats div{padding:20px;border-radius:20px;background:white;border:1px solid #dce9e0;margin:12px 0;overflow-wrap:anywhere}form{max-width:520px;margin:32px auto}article .row{margin-top:14px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.stats div{background:#dff5e6;font-size:24px;letter-spacing:-.03em}.stats div:first-child{background:#073d30;color:white}.stats div:first-child small{color:#d4ebdf}
+nav{margin:18px 0}#q{flex:1;min-width:150px}#filter{width:auto}#message{position:sticky;top:5px;color:#8e331a;background:#ffefda;border-radius:15px;z-index:1}#message:not(:empty){padding:12px}img{width:86px;height:86px;object-fit:cover;border-radius:13px;float:right;margin-left:10px}article:after{content:"";display:block;clear:both}
+@media(max-width:700px){.stats{grid-template-columns:1fr 1fr;gap:8px}.stats div{margin:0;padding:15px;font-size:21px}button{padding:9px 13px}nav{gap:6px}article{padding:15px}}
+</style>
+<header><a href="/">↖ NFT Art House</a><div class=row id=actions></div></header>
+<p id=message role=status></p>
+<main id=root>Opening admin…</main>
+<p><small>Virtual credits only. No cash value, payouts or blockchain transactions.</small></p>
+<script src="/admin.js?v=31"></script>
+</html>

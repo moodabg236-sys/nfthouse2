@@ -1,7 +1,7 @@
 let s={works:[],items:[],log:[],artists:[]},slide=0,expanded=false;
 const $=id=>document.getElementById(id),m=$('modal'),esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;'),round=v=>+v.toFixed(8),usd=v=>(v*3000).toLocaleString('en-US',{style:'currency',currency:'USD'}),eth=v=>round(v)+' ETH',money=v=>eth(v)+' · '+usd(v)
-function pop(title,html,fn){m.innerHTML='<div class=row><h2>'+title+'</h2><button class=close aria-label="Close" onclick="modal.close()">×</button></div><div class=note>Simulated ETH only. No money or NFTs change hands. Use fictional details.</div>'+(fn?'<form id=form>'+html+'<div class=error role=alert id=err></div></form>':html);if(fn)$('form').onsubmit=e=>{e.preventDefault();fn(Object.fromEntries(new FormData(e.target)))};if(!m.open)m.showModal();m.scrollTop=0}
-const btn=(title,action='',style='dark')=>'<button class="pill full '+style+'" '+(action?'type=button onclick="'+action+'"':'type=submit')+'>'+title+'</button>',field=(title,key,attr='')=>'<label>'+title+'<input required maxlength=70 name="'+key+'" '+attr+'></label>',amount=(title='Amount in ETH')=>field(title,'amount','type=number min=0.0001 step=0.0001 max=1000000 ')+'<div id=quote class=muted></div>',select=(title,key,values,attr='')=>'<label>'+title+'<select name="'+key+'" '+attr+'>'+values.map(v=>'<option>'+v+'</option>').join('')+'</select></label>',line=(l,r)=>'<div class="line row"><div>'+l+'</div>'+r+'</div>',sub=t=>'<div class=muted>'+t+'</div>',catalog=()=>s.works,id=w=>s.works.indexOf(w),pic=w=>'<img src="'+w.img+'" alt="'+esc(w.t)+'">'
+function pop(title,html,fn){m.innerHTML='<div class=row><h2>'+title+'</h2><button class=close aria-label="Close" onclick="modal.close()">×</button></div><div class=note>Virtual credits only. No cash value, payments or blockchain transfers.</div>'+(fn?'<form id=form>'+html+'<div class=error role=alert id=err></div></form>':html);if(fn)$('form').onsubmit=e=>{e.preventDefault();fn(Object.fromEntries(new FormData(e.target)))};if(!m.open)m.showModal();m.scrollTop=0}
+const btn=(title,action='',style='dark')=>'<button class="pill full '+style+'" '+(action?'type=button onclick="'+action+'"':'type=submit')+'>'+title+'</button>',field=(title,key,attr='')=>'<label>'+title+'<input required name="'+key+'" '+attr+'></label>',amount=(title='Amount in ETH')=>field(title,'amount','type=number min=0.000001 step=0.000001 max=999999.999999 ')+'<div id=quote class=muted></div>',select=(title,key,values,attr='')=>'<label>'+title+'<select name="'+key+'" '+attr+'>'+values.map(v=>'<option>'+v+'</option>').join('')+'</select></label>',line=(l,r)=>'<div class="line row"><div>'+l+'</div>'+r+'</div>',sub=t=>'<div class=muted>'+t+'</div>',catalog=()=>s.works,id=w=>s.works.indexOf(w),pic=w=>'<img src="'+w.img+'" alt="'+esc(w.t)+'">'
 const collection=[
  [9,'Clover','Nori Vale',2.4],
  [0,'In Full Bloom','Amara Okafor',2.45],
@@ -50,10 +50,10 @@ function asForm(obj){let f=new FormData();for(const [k,v] of Object.entries(obj)
 function error(e){const box=m.open?m:$('notice');let el=box.querySelector('.error')||box.appendChild(document.createElement('p'));el.className='error';el.textContent=e.message;el.scrollIntoView({block:'nearest'})}
 async function refresh(){
  const result=await api('state');
- s={...result,joined:!!result.user,works:[...(result.works||[]).map(r=>({img:'/api/image/'+r.id,a:r.name,t:r.title,p:r.amount/1e6,address:(r.state==='Sold'?'Simulated sale':'Listed')+' · '+r.stamp.slice(0,10),purchased:r.state==='Sold'})),...collection]};
+ s={...result,joined:!!result.user,works:[...(result.works||[]).map(r=>({img:'/api/image/'+r.id,a:r.name,t:r.title,p:r.amount/1e6,address:(r.state==='Sold'?'Virtual sale':'Listed')+' · '+r.stamp.slice(0,10),purchased:r.state==='Sold'})),...collection]};
  s.works.forEach(w=>w.liked=localStorage.getItem('fav-'+w.img)==='1');
  slide=0;render();
- $('notice').textContent='';if(s.setup)auth('setup')
+ $('notice').textContent='';
 }
 let busy=false;
 async function send(path,data,next=studio){
@@ -62,66 +62,76 @@ async function send(path,data,next=studio){
  try{await api(path,data);await refresh();next()}catch(e){error(e)}finally{busy=false}
 }
 function auth(path){
- if(!s.cfg&&!s.setup)return pop('Account access','<p>Account setup is pending. You can still explore the gallery.</p>'+btn('Explore art','gallery()'));const setup=path==='setup',login=path==='login';
- pop(setup?'Owner setup':login?'Sign in':'Artist sign up',
- (login?'':field('Display name','name','maxlength=42')+field(setup?'Private owner key':'Invitation code',setup?'key':'code','type=password autocomplete=off'))+
- field('Email for sign-in','email','type=email')+field('Password · at least 12 characters','password','type=password minlength=12')+
- '<p class=muted>Read the <a href=/privacy.html>Privacy Policy</a> and <a href=/terms.html>Terms of Use</a>.</p>'+btn(login?'Sign in':'Create account')+(setup?'':btn(login?'Create artist account':'Sign in instead',login?'join()':'login()','')),d=>send(path,d))
+ const login=path==='login';
+ if(!s.cfg||s.setup)return pop('Account access','<p>Account setup is pending. You can still explore the gallery.</p>'+btn('Explore art','gallery()'));
+ if(!login&&s.paused)return pop('Registration paused',btn('Sign in','login()'));
+ pop(login?'Artist sign in':'Artist sign up',
+ (login?'':field('Full Name','name','maxlength=70 autocomplete=name'))+
+ field(login?'Username or previous email':'Username','username','autocomplete=username autocapitalize=none spellcheck=false '+(login?'maxlength=150':'pattern="[A-Za-z0-9_]{3,30}" maxlength=30 placeholder="3–30 letters, numbers or underscores"'))+
+ field('Password','password','type=password minlength=12 maxlength=128 placeholder="At least 12 characters" autocomplete='+(login?'current-password':'new-password'))+
+ (login?'':field('Confirm Password','confirm','type=password minlength=12 maxlength=128 autocomplete=new-password'))+
+ '<p class=muted>Your username appears with your artwork. <a href=/privacy>Privacy Policy</a> · <a href=/terms>Terms of Use</a></p>'+btn(login?'Sign in':'Create account')+btn(login?'Create artist account':'Sign in instead',login?'join()':'login()',''),d=>{if(!login&&d.password!==d.confirm)return error(Error('Passwords do not match.'));send(path,d)})
 }
 function login(){auth('login')}
-function join(){if(s.setup)return auth('setup');if(s.user)return studio();auth('signup')}
+function join(){if(s.user)return studio();auth('signup')}
 function logout(){send('logout',{},home)}
 function menu(){
  pop('Menu',[['Collection','gallery()'],['Favorites','searchArt(true)'],['How it works','guide()'],['Studio','studio()'],['Wallet','wallet()'],['Sales','historyView()'],s.user?['Sign out','logout()']:['Sign in','login()']].map(a=>btn(...a,'')).join(''))
 }
-function guide(){pop('How it works','<h3>Join the studio</h3><p>Use an invitation code to create an artist account. In Wallet you can request simulated credits using a practice receipt.</p><h3>Submit a work</h3><p>Set a price in ETH and upload your own image. The virtual listing charge models the cost of minting. We do not send a transaction to Ethereum. The charge stays deducted if a work is declined.</p><h3>Review activity</h3><p>House purchases add credits to your balance. All sales and withdrawals are simulated. Dollar figures use a fixed $3,000 per ETH.</p>'+btn('Open studio','studio()'))}
+function guide(){pop('How it works','<h3>Join the studio</h3><p>Choose a username and create your artist account. Create your House address in the studio, then request credits in Wallet. The administrator reviews every request.</p><h3>Submit a work</h3><p>Set a price in ETH and upload your own image. The virtual listing charge models the cost of minting. We do not send a transaction to Ethereum. The charge stays deducted if a work is declined.</p><h3>Review activity</h3><p>House purchases add credits to your balance. All sales and withdrawals are ledger entries only. Dollar figures use a fixed $3,000 per ETH.</p>'+btn('Open studio','studio()'))}
 function detail(i){
  const w=s.works[i];
  pop(esc(w.t),pic(w).replace('<img','<img class=detail')+line('Artist',esc(w.a))+line('Illustrative price',money(w.p))+sub(esc(w.address))+(w.ref?line('Fictional ETH address',w.ref)+sub('A generated display identifier only. No linked wallet, contract or transfer.'):'')+btn(w.liked?'Remove from favorites':'Save to favorites','favorite('+i+');detail('+i+')'))
 }
-function historyView(){pop('Simulated sales',s.works.map((w,i)=>w.purchased?line(esc(w.t)+sub(esc(w.address)),'<button onclick="detail('+i+')">'+eth(w.p)+'</button>'):'').join('')||'<p>No sales yet.</p>')}
-const cash=n=>eth(n/1e6),balance=()=>'<div class=balance>'+cash(s.user.balance)+'</div>'+sub(usd(s.user.balance/1e6)+' simulated'),file=field('JPG or PNG · up to 4 MB','photo','type=file accept="image/jpeg,image/png"');
-function review(i,state){const item=s.items[i];if(confirm(state==='Sold'?'Buy for '+cash(item.amount)+' in simulated credits?':'Set status to '+state+'?'))send('review',{id:item.id,state},item.kind==='Art'?studio:wallet)}
+function historyView(){pop('Virtual sales',s.works.map((w,i)=>w.purchased?line(esc(w.t)+sub(esc(w.address)),'<button onclick="detail('+i+')">'+eth(w.p)+'</button>'):'').join('')||'<p>No sales yet.</p>')}
+const cash=n=>eth(n/1e6),balance=()=>'<div class=balance>'+cash(s.user.balance)+'</div>'+sub(usd(s.user.balance/1e6)+' virtual'),file=field('JPG or PNG · up to 4 MB','photo','type=file accept="image/jpeg,image/png"');
 function row(r,i){
- const media=r.kind==='Withdrawal'?'':'<a target=_blank rel=noopener href="/api/image/'+r.id+'"><img alt="View upload" src="/api/image/'+r.id+'"></a>';
- let states=r.kind==='Art'?(r.state==='Pending'?['Listed','Sold','Rejected']:r.state==='Listed'?['Sold','Rejected']:[]):r.state==='Pending'?['Approved','Rejected']:[];
- return '<div class=line><div class=row>'+media+'<div>'+esc(r.kind==='Art'?r.title:displayRecord(r.title))+sub(esc(r.name)+' · '+r.kind+' · '+r.state)+sub(cash(r.amount)+(r.kind==='Withdrawal'?' · Net '+cash(r.amount-r.fee):''))+'</div></div>'+(s.user.admin?states.map(v=>btn(({Listed:'Publish',Sold:'Buy',Rejected:'Reject',Approved:'Approve'})[v],"review("+i+",'"+v+"')",v==='Rejected'?'':'dark')).join(''):'')+'</div>'
+ const media=(r.kind==='Withdrawal'||(r.kind==='Deposit'&&r.title.startsWith('HOUSE-')))?'':'<a target=_blank rel=noopener href="/api/image/'+r.id+'"><img alt="View upload" src="/api/image/'+r.id+'"></a>';
+ return '<div class=line><div class=row>'+media+'<div>'+esc(r.kind==='Art'?r.title:displayRecord(r.title))+sub(esc(r.name)+' · '+r.kind+' · '+r.state)+sub(r.stamp+' UTC')+sub(cash(r.amount)+(r.kind==='Withdrawal'?' · Net '+cash(r.amount-r.fee):''))+'</div></div>'+'</div>'
 }
 function admin(){s.user?studio():login()}
 function studio(){
  if(!s.user)return join();
- pop(s.user.admin?'Admin review':'Artist studio','<h3>'+esc(s.user.name)+'</h3>'+(s.user.admin?'':balance()+btn('List artwork','listing()'))+btn(s.user.admin?'Manage wallets & fees':'Wallet · Add credits','wallet()','')+'<h3>Artwork</h3>'+(s.items.map((r,i)=>r.kind==='Art'?row(r,i):'').join('')||sub('No submissions yet.'))+btn('Refresh','reloadStudio()','')+btn('Sign out','logout()',''))
+ if(s.user.admin)return location.assign('/admin');
+ pop('Artist studio','<h3>'+esc(s.user.name)+'</h3>'+balance()+walletButton()+btn('List artwork','listing()')+btn('Wallet · Add credits','wallet()','')+'<h3>Artwork</h3>'+(s.items.map((r,i)=>r.kind==='Art'?row(r,i):'').join('')||sub('No submissions yet.'))+btn('Refresh','reloadStudio()','')+btn('Sign out','logout()',''))
 }
 function reloadStudio(){refresh().then(studio).catch(error)}
 function listing(){
  if(!s.user)return join();if(s.user.admin)return studio();
- pop('List artwork',balance()+field('Title','title')+file+amount('Asking price in ETH')+'<p>Simulated minting gas · '+cash(s.cfg.gas)+' deducted on submission. No actual minting or refund on decline.</p><label><input required name=rights type=checkbox style="display:inline;width:auto"> I own this artwork and allow public display.</label>'+btn('Submit artwork'),d=>send('Art',{...d,quote:s.cfg.gas}))
+ pop('List artwork',balance()+field('Title','title','maxlength=65')+file+amount('Asking price in ETH')+'<p>Virtual listing fee · '+cash(s.cfg.gas)+' deducted on submission. No actual minting or refund on decline.</p><label><input required name=rights type=checkbox style="display:inline;width:auto"> I own this artwork and allow public display.</label>'+btn('Submit artwork'),d=>send('Art',{...d,quote:s.cfg.gas}))
 }
 function wallet(){
  if(!s.user)return join();
- pop(s.user.admin?'Wallet admin':'Artist wallet',(s.user.admin?btn('Deposit label and fees','settings()')+btn('Adjust artist balance','adjust()',''):balance()+btn('Add credits','deposit()')+btn('Request withdrawal','withdraw()',''))+'<h3>Requests</h3>'+(s.items.map((r,i)=>r.kind!=='Art'?row(r,i):'').join('')||sub('No requests.'))+'<h3>Activity</h3>'+s.log.map(r=>line(esc(r.name)+sub(esc(displayRecord(r.note))),cash(r.amount))).join('')+btn('Refresh wallet','reloadWallet()','')+btn('Studio','studio()'))
+ if(s.user.admin)return location.assign('/admin');
+ pop('Artist wallet',balance()+walletButton()+walletStats()+btn('Request withdrawal','withdraw()','')+'<h3>Requests</h3>'+(s.items.map((r,i)=>r.kind!=='Art'?row(r,i):'').join('')||sub('No requests.'))+'<h3>Activity</h3>'+s.log.map(r=>line(esc(r.name)+sub(esc(displayRecord(r.note)))+sub(r.stamp+' UTC'),cash(r.amount))).join('')+btn('Refresh wallet','reloadWallet()','')+btn('Studio','studio()'))
 }
 function reloadWallet(){refresh().then(wallet).catch(error)}
-// Keep existing Worker request values for compatibility with deployed accounts.
-const destinations=['Test ETH wallet','Test bank · Nigeria','Test bank · Ghana'];
 const labels=['Virtual ETH wallet','Virtual bank · Nigeria','Virtual bank · Ghana'];
 function displayRecord(v){
- return destinations.reduce((text,d,i)=>text.replace(d,labels[i]),v).replace(/TEST-ETH-([A-Z0-9]+)-VOID/g,'Credit reference $1');
+ return v.replace(/Test (?=ETH wallet|bank)/g,'Virtual ').replace(/TEST-ETH-([A-Z0-9]+)-VOID/g,'Credit reference $1');
 }
-function deposit(){pop('Request credits','<p>Credit reference · '+esc(s.cfg.label)+'</p><p>This request is for virtual credits. Use the illustration below as a practice receipt. Never upload financial records.</p><a href="/10.jpg" download="practice-receipt.jpg">Download practice image</a>'+amount('Amount in simulated ETH')+file+btn('Request credits'),d=>send('Deposit',d,wallet))}
+function walletButton(){
+ return s.user.address?btn('Deposit credits','deposit()'):btn('Create deposit wallet', "createWallet()")
+}
+function createWallet(){send('wallet',{},deposit)}
+function walletStats(){
+ const {deposits,held,earnings}=s.user.stats
+ return line('Pending deposits',cash(deposits))+line('Artwork earnings',cash(earnings))+line('Reserved for withdrawal',cash(held))+sub('Activity shows up to 500 entries. Dollar equivalents use a fixed $3,000 per virtual ETH.')
+}
+async function copyWallet(){
+ try{await navigator.clipboard.writeText(s.user.address);$('copied').textContent='Wallet ID copied.'}
+ catch{$('address').select();$('copied').textContent='Press and hold the ID to copy.'}
+}
+function deposit(){
+ pop('Deposit credits',line('Network','Art House internal')+line('Coin','Virtual ETH')+
+ '<label>Deposit wallet ID<input id=address readonly value="'+esc(s.user.address)+'"></label>'+btn('Copy wallet ID','copyWallet()','')+
+ '<div id=copied role=status></div><p>Enter the amount to deposit into this wallet and submit it for approval. Credits appear after the House approves your request. This ID only works here. Never send cryptocurrency.</p>'+amount('Virtual ETH')+btn('Request deposit')+btn('Back to wallet','wallet()',''),d=>send('Deposit',{...d,address:s.user.address},wallet))
+}
 function withdraw(){
- pop('Request withdrawal',balance()+amount('Amount in simulated ETH')+select('Simulated destination','title',labels)+btn('Review'),d=>{
+ pop('Request withdrawal',balance()+amount('Amount in virtual ETH')+select('Virtual destination','title',labels)+btn('Review'),d=>{
  const n=Math.round(d.amount*1e6),fee=s.cfg.mode==='Flat'?s.cfg.fee:Math.round(n*s.cfg.fee/10000);
  if(n>s.user.balance||fee>=n)return error(Error('Check balance and fee.'));
- pop('Confirm simulated withdrawal',line('Amount',cash(n))+line('Fee',cash(fee))+line('Net',cash(n-fee))+sub(esc(d.title))+btn('Submit request'),()=>send('Withdrawal',{...d,title:destinations[labels.indexOf(d.title)],quote:fee},wallet))
+ pop('Confirm virtual withdrawal',line('Amount',cash(n))+line('Fee',cash(fee))+line('Net',cash(n-fee))+sub(esc(d.title))+btn('Submit request'),()=>send('Withdrawal',{...d,quote:fee},wallet))
  })
-}
-function settings(){
- const c=s.cfg;
- pop('Wallet settings',field('Credit reference · A–Z and 0–9','label','pattern="[A-Z0-9]{2,16}" value="'+esc(c.label)+'"')+field('Listing gas in simulated ETH','gas','value='+c.gas/1e6)+select('Withdrawal fee','mode',[c.mode,c.mode==='Flat'?'Percent':'Flat'])+field('Percentage or flat simulated ETH','fee','value='+c.fee/(c.mode==='Flat'?1e6:100))+btn('Save'),d=>send('settings',d,wallet))
-}
-function adjust(){
- if(!s.artists.length)return pop('Accounts','<p>No artists yet.</p>');
- pop('Adjust balance','<label>Artist<select name=id>'+s.artists.map(a=>'<option value="'+a.id+'">'+esc(a.name+' · '+a.email+' · '+cash(a.balance))+'</option>').join('')+'</select></label>'+select('Action','direction',['Add','Remove'])+amount('Simulated ETH')+field('Reason','note')+btn('Apply adjustment'),d=>send('adjust',d,wallet))
 }
 s.works=[...collection];render();refresh().catch(error)
