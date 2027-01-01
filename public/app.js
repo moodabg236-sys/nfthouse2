@@ -82,8 +82,8 @@ function auth(path){
  pop(login?t('artistSignIn'):t('artistSignUp'),
  (login?'':field(t('fullName'),'name','maxlength=70 autocomplete=name'))+
  field(login?t('usernameOrEmail'):t('username'),'username','autocomplete=username autocapitalize=none spellcheck=false '+(login?'maxlength=150':'pattern="[A-Za-z0-9_]{3,30}" maxlength=30 placeholder="'+t('usernameHint')+'"'))+
- field(t('password'),'password','type=password minlength=12 maxlength=128 placeholder="'+t('passwordMin')+'" autocomplete='+(login?'current-password':'new-password'))+
- (login?'':field(t('confirmPassword'),'confirm','type=password minlength=12 maxlength=128 autocomplete=new-password'))+
+ field(t('password'),'password','type=password minlength=6 maxlength=128 placeholder="'+t('passwordMin')+'" autocomplete='+(login?'current-password':'new-password'))+
+ (login?'':field(t('confirmPassword'),'confirm','type=password minlength=6 maxlength=128 autocomplete=new-password'))+
  '<p class=muted>'+t('usernameAppears')+' <a href=/privacy.html>'+t('privacyPolicy')+'</a> · <a href=/terms.html>'+t('termsOfUse')+'</a></p>'+btn(login?t('signIn'):t('createAccount'))+btn(login?t('createArtistAccount'):t('signInInstead'),login?'join()':'login()',''),d=>{if(!login&&d.password!==d.confirm)return error(Error(t('passwordsMismatch')));send(path,d)})
 }
 function login(){auth('login')}

@@ -28,6 +28,12 @@ try{
  await a('setup',{name:'owner',username:'admin',password,confirm:password,key});
  assert.equal((await a('state')).cfg.network,'Ethereum');
  assert.equal((await a('state')).cfg.gas,listingFee);
+ await g('signup',{name:'Short',username:'shortpw',password:'12345',confirm:'12345'},400);
+ const six='abcdef';
+ await g('signup',{name:'Six Char',username:'sixchar',password:six,confirm:six});
+ await g('logout',{});
+ await g('login',{username:'sixchar',password:six});
+ await g('logout',{});
  await b('signup',{name:'Artist Name',username:'artist',password,confirm:password});
  await b('Art',art(photo),400);
  await b('Deposit',{photo,amount:100});
@@ -201,6 +207,17 @@ try{
  const i18n=readFileSync('public/i18n.js','utf8');
  for(const code of ['en','es','fr','pt','ar','zh','ja'])assert.match(i18n,new RegExp("code:'"+code+"'"));
  assert.match(i18n,/nft-art-house-lang/);
+ assert.match(i18n,/passwordMin:'At least 6 characters'/);
+ assert.match(i18n,/passwordMin:'Al menos 6 caracteres'/);
+ assert.match(i18n,/passwordMin:'Au moins 6 caractères'/);
+ assert.match(i18n,/passwordMin:'Pelo menos 6 caracteres'/);
+ assert.match(i18n,/passwordMin:'6 أحرف على الأقل'/);
+ assert.match(i18n,/passwordMin:'至少 6 个字符'/);
+ assert.match(i18n,/passwordMin:'6文字以上'/);
+ assert.doesNotMatch(i18n,/12 characters|12 caracteres|12 caractères|12 حرف|12 个字符|12文字/);
+ assert.match(readFileSync('public/app.js','utf8'),/minlength=6 maxlength=128/);
+ assert.match(readFileSync('public/admin.js','utf8'),/minlength=6 maxlength=128/);
+ assert.doesNotMatch(readFileSync('public/app.js','utf8')+readFileSync('public/admin.js','utf8')+readFileSync('src/worker.js','utf8'),/minlength=12|password of 12/);
  for(const page of ['public/terms.html','public/privacy.html','public/artwork-policy.html']){
   const html=readFileSync(page,'utf8');
   assert.match(html,/select data-lang/);
