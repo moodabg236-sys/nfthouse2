@@ -56,7 +56,7 @@ function card(w){return '<article class=tile><button class=card onclick="detail(
 function paintHome(){
  if(!$('feature'))return
  const w=collection[slide]
- $('feature').innerHTML='<div class=poster>'+pic(w)+'</div><button class=ticket onclick="detail('+id(w)+')"><strong>'+esc(w.t)+'</strong>'+sub(t('byArtist',{name:esc(w.a)}))+'<b>'+houseWorth(w)+'</b></button><div class=controls><button aria-label="'+t('previous')+'" onclick="move(-1)">'+icon('prev')+'</button><button aria-label="'+t('next')+'" onclick="move(1)">'+icon('next')+'</button></div>'
+ $('feature').innerHTML='<button class=feature-shot onclick="detail('+id(w)+')">'+pic(w)+'</button><div class=feature-cap><div><p class=kicker>'+t('nftCollection')+'</p><h2>'+esc(w.t)+'</h2>'+sub(t('byArtist',{name:esc(w.a)}))+'<b>'+houseWorth(w)+'</b></div><div class=controls><button aria-label="'+t('previous')+'" onclick="move(-1)">'+icon('prev')+'</button><button aria-label="'+t('next')+'" onclick="move(1)">'+icon('next')+'</button></div></div>'
  if($('cards'))$('cards').innerHTML=collection.slice(0,4).map(card).join('')
 }
 function paintCollection(){

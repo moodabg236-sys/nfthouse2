@@ -67,3 +67,10 @@ img.depositqr{width:174px;height:174px;object-fit:contain;background:white;margi
 @media(max-width:800px){
 .topline .lang select{min-width:6.2rem}
 }
+.banner:before{display:none}
+.banner,.shell .rail,.box,.shell article,.shell form,.portfolio img,.shell input,.shell select,.info span,.badge,.shell .lime,.shell .on{border-radius:0}
+.banner{background:#1b1916}
+.shell .lime,.shell .on{background:#1b1916;color:#f3efe6}
+.shell .on:hover,.shell .lime:hover,.shell button.lime:hover{background:#000;color:#f3efe6}
+body.management{background:#f3efe6}
+a,a:hover,button{text-decoration:none}
