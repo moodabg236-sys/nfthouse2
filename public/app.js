@@ -92,7 +92,7 @@ function auth(path){
  field(login?t('usernameOrEmail'):t('username'),'username','autocomplete=username autocapitalize=none spellcheck=false '+(login?'maxlength=150':'pattern="[A-Za-z0-9_]{3,30}" maxlength=30 placeholder="'+t('usernameHint')+'"'))+
  field(t('password'),'password','type=password minlength=12 maxlength=128 placeholder="'+t('passwordMin')+'" autocomplete='+(login?'current-password':'new-password'))+
  (login?'':field(t('confirmPassword'),'confirm','type=password minlength=12 maxlength=128 autocomplete=new-password'))+
- '<p class=muted>'+t('usernameAppears')+' <a href=/privacy.html>'+t('privacyPolicy')+'</a> · <a href=/terms.html>'+t('termsOfUse')+'</a></p>'+btn(login?t('signIn'):t('createAccount'))+btn(login?t('createArtistAccount'):t('signInInstead'),login?'join()':'login()',''),d=>{if(!login&&d.password!==d.confirm)return error(Error(t('passwordsMismatch')));send(path,d)})
+ '<p class=muted>'+t('usernameAppears')+' <a href=/privacy.html>'+t('privacyPolicy')+'</a> · <a href=/terms.html>'+t('termsOfUse')+'</a></p>'+btn(login?t('signIn'):t('createAccount'))+btn(login?t('createArtistAccount'):t('signInInstead'),login?'join()':'login()',''),d=>{if(!login&&d.password!==d.confirm)return error(Error(t('passwordsMismatch')));send(path,d,home)})
 }
 function login(){auth('login')}
 function join(){if(s.user)return studio();auth('signup')}
@@ -344,6 +344,6 @@ m.addEventListener('change',e=>{
   try{checkListingPhotos(e.target.form)}catch(err){error(err);e.target.value=''}
  }
 })
-s.works=[...collection];render();refresh().then(()=>{if(s.user&&!s.user.admin)studio()}).catch(error)
+s.works=[...collection];render();refresh().catch(error)
 
 async function checkListing(){try{await refresh();listing()}catch(e){error(e)}}
