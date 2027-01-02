@@ -436,8 +436,6 @@ async function route(req,env){
    try{
     const count=Number(val('count')||1);
     need(Number.isInteger(count)&&count>=1&&count<=8,'List between 1 and 8 artworks in one order.');
-    need(user.balance>=cfg.gas,'You need 100 credits for the listing fee.');
-    need(val('rights')==='on'&&val('quote')===String(cfg.gas),'Confirm the listing details and the 100 credit listing fee.');
     const works=[];
     for(let i=0;i<count;i++){
      const title=val('title'+i)||(i===0?val('title'):'');
@@ -455,6 +453,8 @@ async function route(req,env){
      need(file.type,'Upload a clear JPG or PNG photo of each artwork.');
      works.push({id:file.id,title,description,completed,holder,cents,amount:ethUnits(cents,ethRate.cents),type:file.type});
     }
+    need(val('rights')==='on'&&val('quote')===String(cfg.gas),'Confirm the listing details and the 100 credit listing fee.');
+    need(user.balance>=cfg.gas,'You need 100 credits for the listing fee.');
     const order=orderId(),contract=contractId();
     const inserts=[stmt('INSERT INTO listing_orders(id,contract_id,owner,fee,eth_usd,artwork_count) VALUES(?,?,?,?,?,?)',order,contract,user.id,cfg.gas,ethRate.cents,count)];
     works.forEach((work,i)=>inserts.push(stmt('INSERT INTO items(id,owner,kind,title,amount,fee,completed,holder,dollars,eth_usd,order_id,contract_id,description) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? FROM settings WHERE label=? AND gas=? AND mode=? AND fee=? AND EXISTS(SELECT 1 FROM pricing WHERE cents=? AND address=? AND network=?)',work.id,user.id,'Art',work.title,work.amount,i?0:cfg.gas,work.completed,work.holder,work.cents,ethRate.cents,order,contract,work.description,cfg.label,cfg.gas,cfg.mode,cfg.fee,cfg.cents,cfg.address,cfg.network)));

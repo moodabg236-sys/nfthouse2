@@ -221,11 +221,11 @@ function listingForm(){
  '<label><input required name=rights type=checkbox style="display:inline;width:auto"> '+t('confirmRights')+'</label>'+
  btn(t('submitListing'))
 }
+function listingFeeNotice(){
+ return pop(t('listingFeeRequired'),line(t('listingFee'),t('hundredCredits'))+line(t('available'),cash(s.user.balance))+line(t('shortfall'),cash(Math.max(0,s.cfg.gas-s.user.balance)))+'<p>'+t('listingFeeNeed')+'</p>'+btn(t('deposit100'),'deposit()')+btn(t('checkBalance'),'checkListing()','')+btn(t('backToStudio'),'studio()',''))
+}
 function listing(){
  if(!s.user)return join();if(s.user.admin)return studio()
- if(s.user.balance<s.cfg.gas){
-  return pop(t('listingFeeRequired'),line(t('listingFee'),t('hundredCredits'))+line(t('available'),cash(s.user.balance))+line(t('shortfall'),cash(Math.max(0,s.cfg.gas-s.user.balance)))+'<p>'+t('listingFeeNeed')+'</p>'+btn(t('deposit100'),'deposit()')+btn(t('checkBalance'),'checkListing()','')+btn(t('backToStudio'),'studio()',''))
- }
  listingCount=1
  pop(t('listArtwork'),listingForm(),()=>{})
  $('form').onsubmit=e=>{e.preventDefault();submitListing(e.target)}
@@ -262,7 +262,9 @@ async function submitListing(form){
  if(busy)return
  busy=true
  try{
+  if(!form.reportValidity())return
   checkListingPhotos(form)
+  if(s.user.balance<s.cfg.gas)return listingFeeNotice()
   const body=new FormData(form)
   body.set('count',String(listingCount))
   body.set('quote',String(s.cfg.gas))

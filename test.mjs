@@ -29,7 +29,11 @@ try{
  assert.equal((await a('state')).cfg.network,'Ethereum');
  assert.equal((await a('state')).cfg.gas,listingFee);
  await b('signup',{name:'Artist Name',username:'artist',password,confirm:password});
- await b('Art',art(photo),400);
+ const missingWhileUnfunded=await b('Art',art(photo,{description0:''}),400);
+ assert.match(missingWhileUnfunded.error,/description/i);
+ assert.doesNotMatch(missingWhileUnfunded.error,/100 credits/);
+ const unfunded=await b('Art',art(photo),400);
+ assert.match(unfunded.error,/100 credits/);
  await b('Deposit',{photo,amount:100});
  const id=(await a('state')).items[0].id;
  await g('image/'+id,null,404);
