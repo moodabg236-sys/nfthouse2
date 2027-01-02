@@ -343,7 +343,7 @@ async function route(req,env){
   await env.DB.batch([stmt('DELETE FROM sessions WHERE expires<? OR id=?',Date.now(),cookie),stmt('INSERT INTO sessions VALUES(?,?,?)',token,id,Date.now()+28800000)]);
   return json({ok:true},200,setCookie(token));
  }
- const user=cookie&&await first('SELECT u.id,u.name,u.admin,u.balance FROM users u JOIN sessions s ON s.owner=u.id WHERE s.id=? AND s.expires>? AND NOT EXISTS (SELECT 1 FROM suspended WHERE owner=u.id)',cookie,Date.now());
+ const user=cookie&&await first('SELECT u.id,u.name,u.email AS username,u.admin,u.balance FROM users u JOIN sessions s ON s.owner=u.id WHERE s.id=? AND s.expires>? AND NOT EXISTS (SELECT 1 FROM suspended WHERE owner=u.id)',cookie,Date.now());
  if(user&&!user.admin){
   user.address=pricing.address;
   const funds=await first("SELECT COALESCE(SUM(CASE WHEN kind='Art' AND state='Sold' THEN amount END),0) AS earnings,COALESCE(SUM(CASE WHEN kind='Withdrawal' AND state IN ('Pending','Approved') THEN amount END),0) AS withdrawn FROM items WHERE owner=?",user.id);

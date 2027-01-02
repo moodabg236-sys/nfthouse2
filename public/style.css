@@ -8,6 +8,18 @@ button{cursor:pointer;border:none;background:none;padding:0;font-size:15px;-webk
 button:hover,a:hover{color:var(--green)}
 button:focus-visible,a:focus-visible,input:focus,select:focus{outline:2px solid #128a60;outline-offset:3px}
 a{color:var(--green);text-underline-offset:4px}
+header{position:sticky;top:0;z-index:30;background:#fff;border-bottom:1px solid var(--line)}
+.hamburger{display:none;width:44px;height:44px;margin-left:auto;border:1px solid #aac7b9;border-radius:12px;flex-direction:column;justify-content:center;align-items:center;gap:5px}
+.hamburger span{display:block;width:18px;height:2px;background:#132f26;border-radius:2px}
+.principles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;padding:6px 0 10px}
+.principles article{border-top:1px solid var(--line);padding-top:16px}
+.principles h2{font-size:22px;letter-spacing:-.04em;margin:0 0 8px}
+.principles p,.house-note p{margin:0}
+.house-note{margin:12px 0 56px;padding:36px 32px;border-radius:24px;background:#073d30;color:#f4faf7}
+.house-note h2,.house-note p{color:#f4faf7}
+.house-note p{max-width:640px;margin:12px 0 22px;color:#d7eee4}
+.house-note .pill{background:#fff;color:#073d30;border-color:#fff}
+.house-note .pill:hover{background:#e7f6ee;color:#073d30}
 .wrap{width:min(90%,1250px);margin:auto}
 .row,.logo,.actions,header nav,.label,.pill,.controls,.meta b,.dock{display:flex;align-items:center;gap:16px}
 .row{justify-content:space-between}
@@ -89,11 +101,11 @@ dialog .pill{min-height:45px;text-decoration:none}
 .policy h2{font-size:25px;margin:36px 0 10px;letter-spacing:-.8px}
 .policy p{font-size:17px}
 .policy .logo{text-decoration:none}
-@media(max-width:1000px){header nav{display:none}.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.intro{padding-left:7%}.intro .actions{gap:8px}.intro .pill{padding:12px 17px}h1{font-size:5.95vw}.ticket{padding:12px 14px}}
+@media(max-width:1000px){.hamburger{display:flex}header .actions{margin-left:12px}header nav.site-nav{display:none;position:absolute;left:0;right:0;top:100%;z-index:40;flex-direction:column;align-items:stretch;gap:0;background:#fff;border-bottom:1px solid var(--line);padding:6px 5% 14px;box-shadow:0 18px 36px #122b2418}header nav.site-nav.open{display:flex}header nav.site-nav button{text-align:left;padding:14px 0;border-bottom:1px solid var(--line);font-size:16px}.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.intro{padding-left:7%}.intro .actions{gap:8px}.intro .pill{padding:12px 17px}h1{font-size:5.95vw}.ticket{padding:12px 14px}}
 @media(max-width:780px){
-body:not(.policy){display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden}
-#scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior-y:contain}
 .wrap{width:91%}
+.principles{grid-template-columns:1fr;gap:18px}
+.house-note{padding:26px 18px;margin-bottom:36px}
 header .wrap{min-height:66px}
 .logo{font-size:18px;letter-spacing:-.8px;gap:6px}
 .logo svg{width:29px;height:29px}
@@ -123,11 +135,6 @@ h1{font-size:clamp(41px,11.75vw,62px);margin:13px 0 12px}
 .meta .diamond svg{width:11px}
 .heart{right:8px;top:8px;width:32px;height:32px}
 h2,dialog h2{font-size:27px}
-.dock{display:flex;justify-content:space-around;gap:3px;padding:9px 10px calc(9px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line)}
-.dock button{display:grid;justify-items:center;align-content:center;gap:4px;min-width:46px;font-size:12px}
-.dock .create{width:46px;height:46px;border-radius:50%}
-.dock button:first-child{color:var(--green)}
-dialog{margin:auto auto 0;max-width:540px;width:100%;padding:22px 18px calc(22px + env(safe-area-inset-bottom));border-radius:24px 24px 0 0}
 footer .row{gap:12px 18px}
 footer .logo,footer .lower span{width:100%}
 footer a,footer button:not(.logo){font-size:14px}
