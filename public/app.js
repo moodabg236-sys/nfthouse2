@@ -25,8 +25,15 @@ const collection=[
 const paths={search:'M17 17l5 5M19 10.5a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0',home:'M3 10L12 2l9 8v10q0 2-2 2h-4v-8H9v8H5q-2 0-2-2z',plus:'M12 4v16M4 12h16',menu:'M2 6h20M2 12h20M2 18h20',user:'M17 7a5 5 0 1 1-10 0 5 5 0 1 1 10 0M3 22q0-7 9-7t9 7',wallet:'M18 7V3L4 6Q2 6 2 9v10q0 2 2 2h16q2 0 2-2V9q0-2-2-2H3m19 5h-6v4h6',heart:'M12 21 3 12C-2 4 7 0 12 6c5-6 14-2 9 6z',prev:'M15 6l-6 6 6 6',next:'M9 6l6 6-6 6'}
 const icon=n=>'<svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="'+paths[n]+'"/></svg>',coin='<span class=diamond><svg viewBox="0 0 16 26" fill="currentColor"><path d="M8 0L0 13l8 5 8-5zM0 15l8 11 8-11-8 5z"/><path fill="#0005" d="M8 0v18l8-5zM8 20v6l8-11z"/></svg></span>',spark=c=>'<svg class="spark '+c+'" viewBox="0 0 40 50" fill="currentColor"><path d="M20 0Q22 23 40 25Q22 27 20 50Q18 27 0 25Q18 23 20 0"/></svg>'
 document.querySelectorAll('[data-icon]').forEach(el=>el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon)))
-document.querySelector('.label span').innerHTML=coin
-function home(){$('office').hidden=true;document.body.classList.remove('inside');closeSiteNav();m.close();window.scrollTo({top:0,behavior:'smooth'})}
+const mark=document.querySelector('.label span');if(mark)mark.innerHTML=coin
+function pageName(){return document.body.dataset.page||'home'}
+function go(path){
+ closeSiteNav()
+ const here=location.pathname.endsWith('index.html')?'/':location.pathname
+ if(here===path){window.scrollTo(0,0);return}
+ location.assign(path)
+}
+function home(){go('/')}
 function toggleSiteNav(force){
  const nav=document.getElementById('site-nav'),btn=document.querySelector('.hamburger')
  if(!nav||!btn)return
@@ -45,21 +52,68 @@ function noteLabel(v){
  for(const [from,to] of pairs)if(v.startsWith(from))return to+v.slice(from.length)
  return v
 }
-function render(){
-$('signup').innerText=s.joined?t('studio'):t('signUp')
-let w=collection[slide]
-$('feature').innerHTML='<div class=poster>'+pic(w)+'</div>'+'<button class=ticket onclick="detail('+id(w)+')"><strong>'+esc(w.t)+'</strong>'+sub(t('byArtist',{name:esc(w.a)}))+'<b>'+houseWorth(w)+'</b></button><div class=controls><button aria-label="'+t('previous')+'" onclick="move(-1)">'+icon('prev')+'</button>'+'<button aria-label="'+t('next')+'" onclick="move(1)">'+icon('next')+'</button></div>'
-$('cards').innerHTML=(expanded?catalog():catalog().filter(item=>item!==collection[0]).slice(0,8)).map(w=>'<article class=tile><button class=card onclick="detail('+id(w)+')">'+pic(w)+'<div class=meta><h3>'+esc(w.t)+'</h3>'+sub(t('byArtist',{name:esc(w.a)}))+'<div class=row><b>'+houseWorth(w)+'</b></div>'+sub(w.ref?t('collectionRef',{ref:w.ref}):esc(workPlace(w)))+'</div></button>'+heart(w)+'</article>').join('')
-document.querySelector('#collection h2').innerText=expanded?t('houseCollection'):t('collection')
-document.querySelector('.all').innerText=expanded?t('showLess'):t('viewAll')
+function card(w){return '<article class=tile><button class=card onclick="detail('+id(w)+')">'+pic(w)+'<div class=meta><h3>'+esc(w.t)+'</h3>'+sub(t('byArtist',{name:esc(w.a)}))+'<div class=row><b>'+houseWorth(w)+'</b></div>'+sub(w.ref?t('collectionRef',{ref:w.ref}):esc(workPlace(w)))+'</div></button>'+heart(w)+'</article>'}
+function paintHome(){
+ if(!$('feature'))return
+ const w=collection[slide]
+ $('feature').innerHTML='<div class=poster>'+pic(w)+'</div><button class=ticket onclick="detail('+id(w)+')"><strong>'+esc(w.t)+'</strong>'+sub(t('byArtist',{name:esc(w.a)}))+'<b>'+houseWorth(w)+'</b></button><div class=controls><button aria-label="'+t('previous')+'" onclick="move(-1)">'+icon('prev')+'</button><button aria-label="'+t('next')+'" onclick="move(1)">'+icon('next')+'</button></div>'
+ if($('cards'))$('cards').innerHTML=collection.slice(0,4).map(card).join('')
 }
-function searchArt(fav=false){
-pop(fav?t('favorites'):t('searchArt'),'<input id=query aria-label="'+t('searchTitleArtist')+'" placeholder="'+t('searchTitleArtist')+'" type=search><div id=results></div>')
-let show=()=>{$('results').innerHTML=catalog().filter(w=>(!fav||w.liked)&&(w.t+' '+w.a).toLowerCase().includes($('query').value.toLowerCase())).map(w=>'<div class="line row"><button class=result onclick="detail('+id(w)+')">'+pic(w)+esc(w.t)+sub(esc(w.a)+' · '+houseWorth(w))+'</button></div>').join('')||'<p>'+(fav?t('tapHeart'):t('noMatching'))+'</p>'}
-$('query').oninput=show;show();if(!fav)$('query').focus()
+function paintCollection(){
+ if(!$('cards'))return
+ const q=($('searchbox')&&$('searchbox').value||'').toLowerCase()
+ const list=catalog().filter(w=>(w.t+' '+w.a).toLowerCase().includes(q))
+ $('cards').innerHTML=list.map(card).join('')||'<p class=muted>'+t('noMatching')+'</p>'
 }
+function paintSales(){
+ if(!$('sales'))return
+ const sold=s.works.filter(w=>w.purchased)
+ $('sales').innerHTML=sold.map(w=>'<button class=record onclick="detail('+id(w)+')">'+pic(w)+'<span><strong>'+esc(w.t)+'</strong>'+sub(esc(w.a)+' · '+houseWorth(w))+'</span></button>').join('')||'<p class=muted>'+t('noContractSales')+'</p>'
+}
+function paintFavorites(){
+ if(!$('cards'))return
+ const saved=s.works.filter(w=>w.liked)
+ $('cards').innerHTML=saved.map(card).join('')||'<p class=muted>'+t('tapHeart')+'</p>'
+}
+function accountGate(){return '<p class=muted>'+t('guideAccountP')+'</p><div class=actions>'+btn(t('signIn'),'login()')+btn(t('createArtistAccount'),'join()','')+'</div>'}
+function paintAccount(){
+ const el=$('desk');if(!el)return
+ if(!s.user){el.innerHTML=accountGate();return}
+ if(s.user.admin){location.replace('/admin');return}
+ const u=s.user,name=pageName(),art=(s.items||[]).filter(r=>r.kind==='Art')
+ if(name==='account'){
+  el.innerHTML='<div class=account-stats><div class=box><div class=muted>'+t('listingFeeBalance')+'</div><div class=balance>'+cash(u.balance)+'</div></div><div class=box><div class=muted>'+t('withdrawableProceeds')+'</div><div class=balance>'+contractWorth(u.withdrawable||0)+'</div></div><div class=box><div class=muted>'+t('myArtwork')+'</div><div class=balance>'+art.length+'</div></div></div><div class=actions>'+btn(t('listArtwork'),'listing()')+btn(t('wallet'),"go('/wallet.html')",'')+'</div><p class=muted>'+esc(u.name)+(u.username?' · '+esc(u.username):'')+'</p>'
+ }
+ if(name==='artworks'){
+  const q=($('mine')&&$('mine').value||'').toLowerCase()
+  const shown=art.filter(r=>(r.title+' '+(r.description||'')+' '+r.state).toLowerCase().includes(q))
+  el.innerHTML=shown.length?'<div class=portfolio>'+shown.map(r=>'<a href="/api/image/'+r.id+'" target=_blank rel=noopener><img alt="'+esc(r.title)+'" src="/api/image/'+r.id+'"><h3>'+esc(r.title)+'</h3>'+sub(stateLabel(r.state)+' · '+contractWorth(r.amount,r.dollars))+(r.description?sub(esc(r.description)):'')+'</a>').join('')+'</div>':'<p class=muted>'+t('startCollectionHint')+'</p>'
+ }
+ if(name==='wallet'){
+  el.innerHTML='<div class=box><div class=balance>'+contractWorth(u.withdrawable||0)+'</div>'+sub(t('withdrawableProceeds'))+walletStats()+'<div class=actions>'+btn(t('deposit'),'deposit()')+btn(t('withdraw'),'withdraw()','')+'</div></div><h2>'+t('requests')+'</h2><div class=box>'+(s.items.filter(r=>r.kind!=='Art').map(row).join('')||sub(t('noRequests')))+'</div>'
+ }
+ if(name==='activity'){
+  const rows=s.log.length?s.log.map(r=>line(esc(noteLabel(r.note))+sub(r.stamp+' UTC'),/Contract earnings|Withdrawal/.test(r.note)?contractWorth(Math.abs(r.amount)):cash(r.amount))).join(''):sub(t('noActivity'))
+  el.innerHTML='<div class=box>'+rows+'</div>'
+ }
+ if(name==='profile'){
+  el.innerHTML='<div class=box>'+line(t('fullName'),esc(u.name))+line(t('username'),esc(u.username||''))+line(t('artistRole'),t('artistRole'))+line(t('listingFeeBalance'),cash(u.balance))+line(t('listingFunds'),cash(u.listingFunds||0))+line(t('withdrawableProceeds'),contractWorth(u.withdrawable||0))+line(t('walletAddress'),esc(u.address||''))+sub(t('profileNote'))+btn(t('signOut'),'logout()','')+'</div>'
+ }
+}
+function paint(){
+ const signup=$('signup')
+ if(signup)signup.textContent=s.user?(s.user.admin?'Admin':t('studio')):t('signUp')
+ const name=pageName()
+ if(name==='home')paintHome()
+ else if(name==='collection')paintCollection()
+ else if(name==='sales')paintSales()
+ else if(name==='favorites')paintFavorites()
+ else if(['account','artworks','wallet','activity','profile'].includes(name))paintAccount()
+}
+function render(){paint()}
+function searchArt(fav=false){go(fav?'/favorites.html':'/collection.html')}
 function move(n){slide=(slide+n+collection.length)%collection.length;render()}
-function gallery(all=true){m.close();expanded=all;render();$('collection').scrollIntoView({behavior:'smooth'})}
+function gallery(){go('/collection.html')}
 function favorite(i){const w=s.works[i];w.liked=!w.liked;localStorage.setItem('fav-'+w.img,w.liked?'1':'0');render()}
 async function api(path,data){
  const init=data?{method:'POST',body:data instanceof FormData?data:asForm(data),headers:{'X-House':'pilot'}}:{};
@@ -69,7 +123,7 @@ async function api(path,data){
  return value
 }
 function asForm(obj){let f=new FormData();for(const [k,v] of Object.entries(obj))f.append(k,v);return f}
-function error(e){const box=m.open?m:$('office').hidden?$('notice'):$('office');let el=box.querySelector('.error')||box.appendChild(document.createElement('p'));el.className='error';el.textContent=e.message;el.scrollIntoView({block:'nearest'})}
+function error(e){const box=m&&m.open?m:($('notice')||$('desk')||document.body);let el=box.querySelector('.error')||box.appendChild(document.createElement('p'));el.className='error';el.textContent=e.message}
 async function refresh(){
  const result=await api('state');
  s={...result,joined:!!result.user,works:[...(result.works||[]).map(r=>({img:'/api/image/'+r.id,a:r.name,t:r.title,p:r.amount/1e6,dollars:r.dollars,address:r.stamp.slice(0,10),purchased:r.state==='Sold'})),...collection]};
@@ -96,17 +150,17 @@ function auth(path){
 }
 function login(){auth('login')}
 function join(){if(s.user)return studio();auth('signup')}
-function logout(){send('logout',{},()=>{$('office').replaceChildren();m.replaceChildren();home()})}
+function logout(){send('logout',{},()=>{location.assign('/')})}
 function menu(){
  pop(t('menu'),[[t('collection'),'gallery()'],[t('favorites'),'searchArt(true)'],[t('howItWorks'),'guide()'],[t('studio'),'studio()'],[t('wallet'),'wallet()'],[t('sales'),'historyView()'],s.user?[t('signOut'),'logout()']:[t('signIn'),'login()']].map(a=>btn(...a,'')).join(''))
 }
-function guide(){pop(t('howItWorks'),'<h3>'+t('guideAccountH')+'</h3><p>'+t('guideAccountP')+'</p><h3>'+t('guideListH')+'</h3><p>'+t('guideListP')+'</p><h3>'+t('guideContractH')+'</h3><p>'+t('guideContractP')+'</p><h3>'+t('guideProceedsH')+'</h3><p>'+t('guideProceedsP')+'</p>'+btn(t('openStudio'),'studio()'))}
+function guide(){go('/guide.html')}
 function detail(i){
  const w=s.works[i];
  const price=houseWorth(w)
  pop(esc(w.t),pic(w).replace('<img','<img class=detail')+line(t('artist'),esc(w.a))+line(t('contractAmount'),price)+sub(esc(workPlace(w)))+(w.ref?line(t('collectionReference'),w.ref):'')+btn(w.liked?t('removeFavorites'):t('saveFavorites'),'favorite('+i+');detail('+i+')'))
 }
-function historyView(){pop(t('contractSales'),s.works.map((w,i)=>w.purchased?line(esc(w.t)+sub(esc(workPlace(w))),'<button onclick="detail('+i+')">'+contractWorth(w.p*1e6,w.dollars)+'</button>'):'').join('')||'<p>'+t('noContractSales')+'</p>')}
+function historyView(){go('/sales.html')}
 const cash=n=>eth(n/1e6),balance=()=>'<div class=balance>'+cash(s.user.balance)+'</div>'+sub(t('listingFeeBalance'))
 const contractWorth=(ethUnits,dollarCents)=>{
  const ethAmount=Number(ethUnits||0)/1e6
@@ -128,40 +182,15 @@ function row(r,i){
  const value=r.kind==='Art'||r.kind==='Withdrawal'?contractWorth(r.amount,r.dollars)+(r.kind==='Withdrawal'?' · '+t('netPrefix',{amount:contractWorth(r.amount-r.fee)}):''):cash(r.amount)
  return '<div class=line><div class=row>'+media+'<div>'+esc(r.kind==='Art'?r.title:displayRecord(r.title))+sub(esc(r.name)+' · '+kindLabel(r.kind)+' · '+stateLabel(r.state))+sub(r.stamp+' UTC')+sub(value)+(r.description?sub(esc(r.description)):'')+(r.order_id?sub(t('order')+' '+esc(r.order_id)+' · '+t('contract')+' '+esc(r.contract_id||'')):'')+'</div></div>'+'</div>'
 }
-function studio(){openDesk('Studio')}
-function wallet(){openDesk('Wallet')}
-function navLabel(n){return t({Studio:'studio',Artworks:'artworks',Wallet:'wallet',Activity:'activity',Profile:'profile'}[n]||n)}
+function studio(){if(s.user&&s.user.admin)return location.assign('/admin');go('/account.html')}
+function wallet(){go('/wallet.html')}
 function openDesk(page){
- if(!s.user)return join()
- if(s.user.admin)return location.assign('/admin')
- closeSiteNav()
- m.close()
- const el=$('office'),c=s.cfg,u=s.user
- el.hidden=false
- document.body.classList.add('inside')
- const art=s.items.filter(r=>r.kind==='Art')
- const recent=n=>s.log.slice(0,n).map(r=>line(esc(noteLabel(r.note))+sub(r.stamp+' UTC'),/Contract earnings|Withdrawal/.test(r.note)?contractWorth(Math.abs(r.amount)):cash(r.amount))).join('')||sub(t('noActivity'))
- const walletBox='<div class="box strip"><div>'+sub(t('listingFeeBalance'))+balance()+'<div class=muted>'+t('listingFundsCannot',{amount:cash(s.user.listingFunds||0)})+'</div><div class=muted>'+t('withdrawableProceeds')+' '+contractWorth(s.user.withdrawable||0)+'</div></div><div class=row>'+btn(t('deposit'),'deposit()')+btn(t('withdraw'),'withdraw()','')+'</div></div>'
- const listingCost='<div class="box strip"><div>'+t('listingFee')+sub(t('hundredCredits'))+'</div>'+btn(t('newArtwork'),'listing()')+'</div>'
- const artPrice=r=>contractWorth(r.amount,r.dollars)
- const artList='<div class=strip><h2>'+t('myArtwork')+'</h2>'+(page==='Studio'&&art.length>3?btn(t('viewAll'),'allArt()',''):'')+'</div><div class=portfolio>'+art.slice(0,page==='Studio'?3:500).map(r=>'<a target=_blank rel=noopener href="/api/image/'+r.id+'"><img loading=lazy src="/api/image/'+r.id+'" alt="'+esc(r.title)+'"><span class=badge>'+stateLabel(r.state)+'</span><h3>'+esc(r.title)+'</h3>'+(r.description?sub(esc(r.description)):'')+sub(artPrice(r))+(r.order_id?sub(t('order')+' '+esc(r.order_id)): '')+(r.contract_id?sub(t('contract')+' '+esc(r.contract_id)):'')+'</a>').join('')+'</div>'
- const empty='<div class=box><h3>'+t('startCollection')+'</h3>'+sub(t('startCollectionHint'))+'</div>'
- const history='<h2>'+t('recentActivity')+'</h2><div class=box>'+recent(5)+'</div>'
- const network='<h2>'+t('depositDetails')+'</h2><div class=box>'+line(t('network'),esc(c.network))+line(t('walletAddress'),esc(c.address))+depositQR(c)+btn(t('fundListingFee'),'deposit()','')+'</div>'
- const profileCard='<h2>'+t('profile')+'</h2><div class=box>'+line(t('fullName'),esc(u.name))+line(t('username'),esc(u.username||''))+line(t('artistRole'),t('artistRole'))+line(t('walletAddress'),esc(u.address||''))+sub(t('profileNote'))+'</div>'
- let main=walletBox+artList+(art.length?'':empty)+listingCost,side=profileCard+network+history
- if(page==='Artworks'){main=listingCost+'<input type=search placeholder="'+t('searchMyArtwork')+'" aria-label="'+t('searchMyArtwork')+'" oninput="findMine(this.value)">'+artList+(art.length?'':empty);side=profileCard+history}
- if(page==='Wallet'){main=walletBox+'<div class=box>'+walletStats()+btn(t('requestWithdrawal'),'withdraw()','')+'</div><h2>'+t('requests')+'</h2><div class=box>'+(s.items.filter(r=>r.kind!=='Art').map(row).join('')||sub(t('noRequests')))+'</div>';side=profileCard+network+history}
- if(page==='Activity'){main='<h2>'+t('creditHistory')+'</h2><div class=box>'+recent(500)+'</div>';side=profileCard+walletBox+network}
- if(page==='Profile'){main='<div class=box><h2>'+t('profile')+'</h2>'+line(t('fullName'),esc(u.name))+line(t('username'),esc(u.username||''))+line(t('artistRole'),t('artistRole'))+line(t('listingFeeBalance'),cash(u.balance))+line(t('listingFunds'),cash(u.listingFunds||0))+line(t('withdrawableProceeds'),contractWorth(u.withdrawable||0))+line(t('walletAddress'),esc(u.address||''))+sub(t('profileNote'))+btn(t('wallet'),'wallet()')+btn(t('withdraw'),'withdraw()','')+btn(t('signOut'),'logout()','')+'</div>';side=network+history}
- el.innerHTML='<div class=topline><button class=logo onclick="home()">'+document.querySelector('#scroll .logo').innerHTML+'</button><div class=row><label class=lang><span class=sr>'+t('language')+'</span><select data-lang></select></label>'+btn(page==='Wallet'?t('refreshWallet'):t('refresh'),'syncDesk()','')+btn(t('signOut'),'logout()','')+'</div></div><div class=shell>'+Desk.nav(['Studio','Artworks','Wallet','Activity','Profile'],page,'openDesk',navLabel)+'<div><div class=banner><h1>'+(page==='Studio'?t('myStudio'):navLabel(page))+'</h1><span>'+esc(u.name)+(u.username?' · '+esc(u.username):'')+' · '+t('artistRole')+'</span><button class=lime onclick="listing()">+ '+t('listArtwork')+'</button></div><div class=info>'+t('creditRate',{price:Desk.price(c)})+'</div><div class=split><section>'+main+'</section><aside>'+side+'</aside></div></div></div>'
- el.dataset.page=page
- applyI18n(el)
- document.documentElement.scrollTop=0
+ if(s.user&&s.user.admin)return location.assign('/admin')
+ go({Studio:'/account.html',Artworks:'/artworks.html',Wallet:'/wallet.html',Activity:'/activity.html',Profile:'/profile.html'}[page]||'/account.html')
 }
 function findMine(v){document.querySelectorAll('.portfolio a').forEach(a=>a.hidden=!a.textContent.toLowerCase().includes(v.toLowerCase()))}
 function allArt(){openDesk('Artworks')}
-async function syncDesk(){try{await refresh();if(!s.user)return home();openDesk($('office').dataset.page)}catch(e){error(e)}}
+async function syncDesk(){try{await refresh()}catch(e){error(e)}}
 let listingCount=1
 const ethWorth=dollars=>{
  const rate=Number(s.cfg?.ethUsd)||0
@@ -314,11 +343,10 @@ function withdraw(){
 }
 function onLangChange(){
  applyI18n()
- if($('signup'))render()
- if(m.open)m.close()
- if($('office')&&!$('office').hidden&&s.user&&!s.user.admin)openDesk($('office').dataset.page||'Studio')
+ paint()
+ if(m&&m.open)m.close()
 }
-m.addEventListener('input',e=>{
+if(m)m.addEventListener('input',e=>{
  if(e.target.name==='usd'&&$('quote')){
   const rate=Number(s.cfg?.ethUsd)||0
   const cents=Math.round(Number(e.target.value)*100)
@@ -338,12 +366,12 @@ m.addEventListener('input',e=>{
   if(box)box.textContent=ethWorth(e.target.value)
  }
 })
-m.addEventListener('change',e=>{
+if(m)m.addEventListener('change',e=>{
  if(e.target.id==='payout-method'||e.target.id==='country')syncPayout()
  if(e.target.type==='file'&&/^photo\d+$/.test(e.target.name)&&e.target.files[0]){
   try{checkListingPhotos(e.target.form)}catch(err){error(err);e.target.value=''}
  }
 })
-s.works=[...collection];render();refresh().catch(error)
+s.works=[...collection];paint();refresh().catch(error)
 
 async function checkListing(){try{await refresh();listing()}catch(e){error(e)}}

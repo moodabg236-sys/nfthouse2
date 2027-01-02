@@ -11,6 +11,7 @@ const Desk={
  Ledger:'M5 3h14v18H5z M9 8h6m-6 4h6m-6 4h4',
  Audit:'M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9M12 7v6l4 2',
  Settings:'M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z',
+ Account:'M15 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M3 21a8 7 0 0 1 16 0',
  Profile:'M15 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M3 21a8 7 0 0 1 16 0'
  },
  nav(names,active,fn,label){

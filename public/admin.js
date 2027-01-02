@@ -7,7 +7,7 @@ const contractWorth=(ethUnits,dollarCents)=>{
  return usdAmount.toLocaleString('en-US',{style:'currency',currency:'USD'})+' · '+ethAmount.toLocaleString('en-US',{maximumFractionDigits:6})+' ETH'
 }
 const clean=v=>esc(v).replace(/Test (?=ETH wallet|bank)/g,'Virtual ').replace(/TEST-ETH-([A-Z0-9]+)-VOID/g,'Credit reference $1')
-const tabs=['Inbox','Artworks','Deposits','Withdrawals','Artists','Ledger','Audit','Settings']
+const tabs=['Account','Inbox','Artworks','Deposits','Withdrawals','Artists','Ledger','Audit','Settings']
 let data,tab='Inbox',busy=false,visible=[],limit=30
 const button=(text,fn,cls='')=>'<button type=button class="'+cls+'" onclick="'+fn+'">'+text+'</button>'
 const field=(title,key,attrs='')=>'<label>'+title+'<input required name="'+key+'" '+attrs+'></label>'
@@ -50,13 +50,14 @@ function login(){
  bind(setup?'setup':'admin-login')
 }
 function show(name){
- tab=name;limit=30;document.documentElement.scrollTop=0
+ tab=name
+ limit=30
  const c=data.cfg
- const account='<h2>Account</h2><div class=box><h3>'+esc(data.user.name||'Owner')+'</h3><small>'+esc(data.user.username||'')+' · Administrator</small><small>'+Number(data.totals.pending||0)+' requests are waiting. Review listings, deposits, and bank or crypto withdrawals from this desk.</small></div>'
- const panels='<aside>'+account+'<h2>House settings</h2><div class=box><small>USD per credit</small><h3>'+Desk.price(c)+'</h3><small>Listing fee</small><h3>'+credit(c.gas)+'</h3><small>Network</small><h3>'+esc(c.network)+'</h3><small>Wallet address</small><h3>'+esc(c.address)+'</h3>'+button('Edit settings','show(tabs[7])')+'</div><h2>Recent activity</h2>'+data.actions.slice(0,4).map(x=>'<div class=box>'+clean(x.action)+'<small>'+x.stamp+' UTC</small></div>').join('')+'</aside>'
- root.innerHTML='<div class=shell>'+Desk.nav(tabs,name,'show')+'<div><div class=banner><h1>Admin desk</h1><span>'+Number(data.totals.pending||0)+' requests awaiting review</span>'+button('Review inbox','show(tabs[0])','lime')+'</div>'+Desk.info(c)+'<div class=stats>'+[['Pending',data.totals.pending||0],['Artists',data.artists.length],['Art sales',contractWorth(data.totals.sales)],['All requests',data.totals.requests]].map(([k,v])=>'<div><small>'+k+'</small>'+v+'</div>').join('')+'</div><div class=split><div><h2>'+name+'</h2><section id=panel></section></div>'+panels+'</div></div></div>'
- const active=root.querySelector('.chosen')
- if(active)active.parentNode.scrollLeft=active.offsetLeft-90
+ root.innerHTML='<div class=shell>'+Desk.nav(tabs,name,'show')+'<div><h1>'+esc(name)+'</h1><section id=panel></section></div></div>'
+ if(name==='Account'){
+  $('panel').innerHTML='<div class=box><h3>'+esc(data.user.name||'Owner')+'</h3><small>'+esc(data.user.username||'')+' · Administrator</small><small>This account reviews listings, deposits, and withdrawals.</small></div><div class=stats>'+[['Pending',data.totals.pending||0],['Artists',data.artists.length],['Art sales',contractWorth(data.totals.sales)],['All requests',data.totals.requests]].map(([k,v])=>'<div><small>'+k+'</small>'+v+'</div>').join('')+'</div><div class=box><small>USD per credit</small><h3>'+Desk.price(c)+'</h3><small>Listing fee</small><h3>'+credit(c.gas)+'</h3><small>Network</small><h3>'+esc(c.network)+'</h3></div>'
+  return
+ }
  if(name==='Settings')return settings()
  const states=name==='Artists'?['Active','Suspended']:name==='Artworks'?['Pending','Listed','Sold','Rejected']:['Deposits','Withdrawals'].includes(name)?['Pending','Approved','Rejected']:[]
  $('panel').innerHTML='<div class=row><input type=search id=q aria-label="Search" placeholder="Search '+name.toLowerCase()+'" oninput="filterRows()"><select id=filter aria-label="Status" onchange="filterRows()" '+(states.length?'':'hidden')+'><option value="">All statuses</option>'+states.map(t=>'<option>'+t+'</option>').join('')+'</select>'+button('Export JSON','downloadRows()')+'</div><p><small id=count></small></p><div id=rows></div>'
