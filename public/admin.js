@@ -87,7 +87,7 @@ function row(r,i){
   (art&&r.description?'<p>'+esc(r.description)+'</p>':'')+
   (art||r.kind==='Withdrawal'?contractWorth(r.amount,r.dollars):credit(r.amount))+
   (r.kind==='Deposit'?'<small>Listing-fee deposit. These funds cannot be withdrawn.</small>':'')+
-  (r.kind==='Withdrawal'?' · Fee '+contractWorth(r.fee)+' · Net '+contractWorth(r.amount-r.fee)+'<small>Paid from listed-artwork contract proceeds only.</small>':'')+
+  (r.kind==='Withdrawal'?' · Fee '+contractWorth(r.fee)+' · Net '+contractWorth(r.amount-r.fee)+'<small>Paid from listed-artwork contract proceeds only.</small>'+(r.description?'<p>'+esc(r.description)+'</p>':''):'')+
   (art&&r.completed?'<small>Completed '+esc(r.completed)+' · '+esc(r.holder||'')+'</small>':'')+
   (art&&r.order_id?'<small>Order '+esc(r.order_id)+' · Contract '+esc(r.contract_id||'')+'</small>':'')
   if(r.state==='Pending'||r.state==='Listed'){

@@ -181,6 +181,45 @@ function ethUnits(cents,ethUsdCents){
  need(amount>0&&amount<=9000000000000,'Enter a dollar price that converts to a valid Ethereum amount.');
  return amount;
 }
+const PAYOUT_COUNTRIES=["Afghanistan", "Albania", "Algeria", "Andorra", "Angola", "Antigua and Barbuda", "Argentina", "Armenia", "Australia", "Austria", "Azerbaijan", "Bahamas", "Bahrain", "Bangladesh", "Barbados", "Belarus", "Belgium", "Belize", "Benin", "Bhutan", "Bolivia", "Bosnia and Herzegovina", "Botswana", "Brazil", "Brunei", "Bulgaria", "Burkina Faso", "Burundi", "Cabo Verde", "Cambodia", "Cameroon", "Canada", "Central African Republic", "Chad", "Chile", "China", "Colombia", "Comoros", "Congo", "Costa Rica", "Croatia", "Cuba", "Cyprus", "Czechia", "Democratic Republic of the Congo", "Denmark", "Djibouti", "Dominica", "Dominican Republic", "Ecuador", "Egypt", "El Salvador", "Equatorial Guinea", "Eritrea", "Estonia", "Eswatini", "Ethiopia", "Fiji", "Finland", "France", "Gabon", "Gambia", "Georgia", "Germany", "Ghana", "Greece", "Grenada", "Guatemala", "Guinea", "Guinea-Bissau", "Guyana", "Haiti", "Honduras", "Hungary", "Iceland", "India", "Indonesia", "Iran", "Iraq", "Ireland", "Israel", "Italy", "Ivory Coast", "Jamaica", "Japan", "Jordan", "Kazakhstan", "Kenya", "Kiribati", "Kosovo", "Kuwait", "Kyrgyzstan", "Laos", "Latvia", "Lebanon", "Lesotho", "Liberia", "Libya", "Liechtenstein", "Lithuania", "Luxembourg", "Madagascar", "Malawi", "Malaysia", "Maldives", "Mali", "Malta", "Marshall Islands", "Mauritania", "Mauritius", "Mexico", "Micronesia", "Moldova", "Monaco", "Mongolia", "Montenegro", "Morocco", "Mozambique", "Myanmar", "Namibia", "Nauru", "Nepal", "Netherlands", "New Zealand", "Nicaragua", "Niger", "Nigeria", "North Korea", "North Macedonia", "Norway", "Oman", "Pakistan", "Palau", "Palestine", "Panama", "Papua New Guinea", "Paraguay", "Peru", "Philippines", "Poland", "Portugal", "Qatar", "Romania", "Russia", "Rwanda", "Saint Kitts and Nevis", "Saint Lucia", "Saint Vincent and the Grenadines", "Samoa", "San Marino", "Sao Tome and Principe", "Saudi Arabia", "Senegal", "Serbia", "Seychelles", "Sierra Leone", "Singapore", "Slovakia", "Slovenia", "Solomon Islands", "Somalia", "South Africa", "South Korea", "South Sudan", "Spain", "Sri Lanka", "Sudan", "Suriname", "Sweden", "Switzerland", "Syria", "Taiwan", "Tajikistan", "Tanzania", "Thailand", "Timor-Leste", "Togo", "Tonga", "Trinidad and Tobago", "Tunisia", "Turkey", "Turkmenistan", "Tuvalu", "Uganda", "Ukraine", "United Arab Emirates", "United Kingdom", "United States", "Uruguay", "Uzbekistan", "Vanuatu", "Vatican City", "Venezuela", "Vietnam", "Yemen", "Zambia", "Zimbabwe"];
+const PAYOUT_NETWORKS=["Ethereum", "Bitcoin", "Solana", "Tron", "BNB Smart Chain", "Polygon", "Arbitrum", "Base", "Avalanche", "Litecoin", "USDT (ERC-20)", "USDT (TRC-20)", "USDC (ERC-20)"];
+const LEGACY_PAYOUT=['Bank · Nigeria','Bank · Ghana','Ethereum wallet','Virtual bank · Nigeria','Virtual bank · Ghana','Virtual ETH wallet'];
+function payoutLine(v,max){
+ const s=String(v||'').replace(/[\r\n\t]+/g,' ').replace(/\s+/g,' ').trim();
+ need(s.length<=max,'Check the payout details.');
+ return s;
+}
+function usdCents(v){
+ need(/^\d{1,6}(\.\d{1,2})?$/.test(String(v))&&Number(v)>0,'Enter the amount in dollars.');
+ return Math.round(Number(v)*100);
+}
+function withdrawalPayout(data){
+ const get=k=>String(data?.get(k)??'').trim();
+ const method=get('method');
+ if(!method)return {title:get('title'),description:null,dollars:null,legacy:true};
+ need(method==='bank'||method==='crypto','Choose bank transfer or crypto.');
+ const dollars=usdCents(get('usd'));
+ if(method==='bank'){
+  const country=get('country');
+  need(PAYOUT_COUNTRIES.includes(country),'Choose a country.');
+  const bank=payoutLine(get('bank'),80);
+  const account=payoutLine(get('account'),42).replace(/[\s-]/g,'');
+  const holder=payoutLine(get('holder'),80);
+  const swift=payoutLine(get('swift'),11).toUpperCase();
+  const info=payoutLine(get('note'),300);
+  need(bank.length>=2,'Enter the bank name.');
+  need(/^[A-Za-z0-9]{4,34}$/.test(account),'Enter the account number.');
+  need(holder.length>=2,'Enter the account holder name.');
+  need(!swift||/^[A-Z0-9]{8,11}$/.test(swift),'Enter a valid Swift code or leave it blank.');
+  const description=['Country: '+country,'Bank: '+bank,'Account: '+account,'Holder: '+holder,swift?'Swift: '+swift:'',info?'Info: '+info:''].filter(Boolean).join(' · ');
+  return {title:'Bank transfer',description,dollars,legacy:false};
+ }
+ const network=get('network');
+ const address=payoutLine(get('address'),128);
+ need(PAYOUT_NETWORKS.includes(network),'Choose a network.');
+ need(/^[A-Za-z0-9]{20,128}$/.test(address),'Enter the crypto address.');
+ return {title:'Crypto',description:'Address: '+address+' · Network: '+network,dollars,legacy:false};
+}
 function validCompleted(v){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;
  const d=new Date(v+'T00:00:00Z');
@@ -430,17 +469,30 @@ async function route(req,env){
     throw e;
    }
   }
-  const amount=units(val('amount'));
-  need(amount>0);
-  let title=val('title'),fee=0;
+  let amount=0,title=val('title'),fee=0,description=null,dollarCents=null;
   if(kind==='Withdrawal'){
-   need(['Bank · Nigeria','Bank · Ghana','Ethereum wallet','Virtual bank · Nigeria','Virtual bank · Ghana','Virtual ETH wallet'].includes(title));
+   const payout=withdrawalPayout(data);
+   if(payout.legacy){
+    amount=units(val('amount'));
+    need(amount>0);
+    need(LEGACY_PAYOUT.includes(payout.title));
+    title=payout.title;
+   }else{
+    dollarCents=payout.dollars;
+    amount=ethUnits(dollarCents,ethRate.cents);
+    title=payout.title;
+    description=payout.description;
+   }
    fee=cfg.mode==='Flat'?cfg.fee:Math.round(amount*cfg.fee/10000);
    need(fee<amount&&amount<=user.withdrawable&&String(fee)===val('quote'),'Only contract earnings from listed artworks can be withdrawn. Deposit funds stay locked for the listing fee.');
   }else if(kind==='Deposit'&&!data.get('photo')){
+   amount=units(val('amount'));
+   need(amount>0);
    need(user.address&&user.address===val('address'),'Refresh to get the current wallet address.');
    title=user.address;
   }else{
+   amount=units(val('amount'));
+   need(amount>0);
    title='Credit reference '+cfg.label;
    const file=data.get('photo');
    need(file instanceof File && file.size<=4000000,'Choose a JPG or PNG under 4 MB.');
@@ -450,7 +502,7 @@ async function route(req,env){
    await env.MEDIA.put(kind+'/'+id,buf,{httpMetadata:{contentType:type}});
   }
   try{
-   const result=await stmt('INSERT INTO items(id,owner,kind,title,amount,fee) SELECT ?,?,?,?,?,? FROM settings WHERE label=? AND gas=? AND mode=? AND fee=? AND EXISTS(SELECT 1 FROM pricing WHERE cents=? AND address=? AND network=?)',id,user.id,kind,title,amount,fee,cfg.label,cfg.gas,cfg.mode,cfg.fee,cfg.cents,cfg.address,cfg.network).run();
+   const result=await stmt('INSERT INTO items(id,owner,kind,title,amount,fee,description,dollars,eth_usd) SELECT ?,?,?,?,?,?,?,?,? FROM settings WHERE label=? AND gas=? AND mode=? AND fee=? AND EXISTS(SELECT 1 FROM pricing WHERE cents=? AND address=? AND network=?)',id,user.id,kind,title,amount,fee,description,dollarCents,dollarCents==null?null:ethRate.cents,cfg.label,cfg.gas,cfg.mode,cfg.fee,cfg.cents,cfg.address,cfg.network).run();
    need(result.meta.changes,'Settings changed. Please reload.');
   }catch(e){if(data.get('photo')&&kind!=='Withdrawal')await env.MEDIA.delete(kind+'/'+id);throw e}
  }

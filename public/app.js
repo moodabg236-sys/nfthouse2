@@ -237,8 +237,10 @@ async function submitListing(form){
    btn(t('backToStudio'),'studio()'))
  }catch(e){error(e)}finally{busy=false}
 }
-const labels=['Ethereum wallet','Bank · Nigeria','Bank · Ghana'];
-const destKeys=['destEth','destNigeria','destGhana']
+const COUNTRIES=["Afghanistan", "Albania", "Algeria", "Andorra", "Angola", "Antigua and Barbuda", "Argentina", "Armenia", "Australia", "Austria", "Azerbaijan", "Bahamas", "Bahrain", "Bangladesh", "Barbados", "Belarus", "Belgium", "Belize", "Benin", "Bhutan", "Bolivia", "Bosnia and Herzegovina", "Botswana", "Brazil", "Brunei", "Bulgaria", "Burkina Faso", "Burundi", "Cabo Verde", "Cambodia", "Cameroon", "Canada", "Central African Republic", "Chad", "Chile", "China", "Colombia", "Comoros", "Congo", "Costa Rica", "Croatia", "Cuba", "Cyprus", "Czechia", "Democratic Republic of the Congo", "Denmark", "Djibouti", "Dominica", "Dominican Republic", "Ecuador", "Egypt", "El Salvador", "Equatorial Guinea", "Eritrea", "Estonia", "Eswatini", "Ethiopia", "Fiji", "Finland", "France", "Gabon", "Gambia", "Georgia", "Germany", "Ghana", "Greece", "Grenada", "Guatemala", "Guinea", "Guinea-Bissau", "Guyana", "Haiti", "Honduras", "Hungary", "Iceland", "India", "Indonesia", "Iran", "Iraq", "Ireland", "Israel", "Italy", "Ivory Coast", "Jamaica", "Japan", "Jordan", "Kazakhstan", "Kenya", "Kiribati", "Kosovo", "Kuwait", "Kyrgyzstan", "Laos", "Latvia", "Lebanon", "Lesotho", "Liberia", "Libya", "Liechtenstein", "Lithuania", "Luxembourg", "Madagascar", "Malawi", "Malaysia", "Maldives", "Mali", "Malta", "Marshall Islands", "Mauritania", "Mauritius", "Mexico", "Micronesia", "Moldova", "Monaco", "Mongolia", "Montenegro", "Morocco", "Mozambique", "Myanmar", "Namibia", "Nauru", "Nepal", "Netherlands", "New Zealand", "Nicaragua", "Niger", "Nigeria", "North Korea", "North Macedonia", "Norway", "Oman", "Pakistan", "Palau", "Palestine", "Panama", "Papua New Guinea", "Paraguay", "Peru", "Philippines", "Poland", "Portugal", "Qatar", "Romania", "Russia", "Rwanda", "Saint Kitts and Nevis", "Saint Lucia", "Saint Vincent and the Grenadines", "Samoa", "San Marino", "Sao Tome and Principe", "Saudi Arabia", "Senegal", "Serbia", "Seychelles", "Sierra Leone", "Singapore", "Slovakia", "Slovenia", "Solomon Islands", "Somalia", "South Africa", "South Korea", "South Sudan", "Spain", "Sri Lanka", "Sudan", "Suriname", "Sweden", "Switzerland", "Syria", "Taiwan", "Tajikistan", "Tanzania", "Thailand", "Timor-Leste", "Togo", "Tonga", "Trinidad and Tobago", "Tunisia", "Turkey", "Turkmenistan", "Tuvalu", "Uganda", "Ukraine", "United Arab Emirates", "United Kingdom", "United States", "Uruguay", "Uzbekistan", "Vanuatu", "Vatican City", "Venezuela", "Vietnam", "Yemen", "Zambia", "Zimbabwe"];
+const NETWORKS=["Ethereum", "Bitcoin", "Solana", "Tron", "BNB Smart Chain", "Polygon", "Arbitrum", "Base", "Avalanche", "Litecoin", "USDT (ERC-20)", "USDT (TRC-20)", "USDC (ERC-20)"];
+const labels=['Ethereum wallet','Bank · Nigeria','Bank · Ghana','Bank transfer','Crypto'];
+const destKeys=['destEth','destNigeria','destGhana','bankTransfer','cryptoPayout']
 function destLabel(v){const i=labels.indexOf(v);return i>=0?t(destKeys[i]):displayRecord(v)}
 function displayRecord(v){
  return String(v).replace(/Test (?=ETH wallet|bank)/g,'Virtual ').replace(/TEST-ETH-([A-Z0-9]+)-VOID/g,'Credit reference $1');
@@ -256,14 +258,48 @@ function deposit(){
  '<label>'+t('ethereumAddress')+'<input id=address readonly value="'+esc(s.user.address)+'"></label>'+btn(t('copyAddress'),'copyWallet()','')+
  '<div id=copied role=status></div><p>'+t('depositInstructions')+'</p>'+amount(t('listingFeeAmount'))+btn(t('submitDeposit'))+btn(t('backToWallet'),'wallet()',''),d=>send('Deposit',{...d,address:s.user.address,cents:s.cfg.cents},wallet))
 }
+function syncPayout(){
+ const method=$('payout-method')?.value
+ const bank=$('bank-panel'),crypto=$('crypto-panel'),amount=$('amount-block'),fields=$('bank-fields')
+ if(!method||!bank)return
+ bank.hidden=method!=='bank'
+ crypto.hidden=method!=='crypto'
+ if(fields)fields.hidden=method!=='bank'||!$('country').value
+ if(amount)amount.hidden=method==='bank'?!$('country').value:false
+ const usd=document.querySelector('#form [name=usd]')
+ if(usd)usd.dispatchEvent(new Event('input',{bubbles:true}))
+}
 function withdraw(){
  const available=s.user.withdrawable||0
+ const opt=(list,blank)=>'<option value="">'+blank+'</option>'+list.map(v=>'<option value="'+esc(v)+'">'+esc(v)+'</option>').join('')
+ const input=(title,key,attr='')=>'<label>'+title+'<input name="'+key+'" '+attr+'></label>'
+ pop(t('requestWithdrawal'),line(t('withdrawableProceeds'),contractWorth(available))+line(t('listingFundsLocked'),cash(s.user.listingFunds||0))+'<p>'+t('withdrawInstructions')+'</p>'+
+  '<label>'+t('payoutMethod')+'<select name=method id=payout-method><option value=bank>'+t('bankTransfer')+'</option><option value=crypto>'+t('cryptoPayout')+'</option></select></label>'+
+  '<div id=bank-panel><label>'+t('selectCountry')+'<select name=country id=country>'+opt(COUNTRIES,t('chooseCountry'))+'</select></label><div id=bank-fields hidden>'+
+  input(t('bankName'),'bank','maxlength=80')+input(t('accountNumber'),'account','maxlength=42 autocapitalize=off')+input(t('holderName'),'holder','maxlength=80')+
+  input(t('swiftCode'),'swift','maxlength=11 autocapitalize=characters')+
+  '<label>'+t('transferInfo')+'<textarea name=note maxlength=300 rows=3 placeholder="'+esc(t('transferInfoHint'))+'"></textarea></label></div></div>'+
+  '<div id=crypto-panel hidden>'+input(t('cryptoAddress'),'address','maxlength=128 autocapitalize=off spellcheck=false')+'<label>'+t('cryptoNetwork')+'<select name=network>'+opt(NETWORKS,t('chooseNetwork'))+'</select></label></div>'+
+  '<div id=amount-block hidden>'+input(t('amountUsd'),'usd','type=number min=0.01 step=0.01 inputmode=decimal')+'<div id=quote class=muted></div></div>'+btn(t('review')),d=>{
+ const method=d.method==='crypto'?'crypto':'bank'
  const rate=Number(s.cfg?.ethUsd)||0
- pop(t('requestWithdrawal'),line(t('withdrawableProceeds'),contractWorth(available))+line(t('listingFundsLocked'),cash(s.user.listingFunds||0))+'<p>'+t('withdrawInstructions')+'</p>'+field(t('amountUsd'),'usd','type=number min=0.01 step=0.01')+'<div id=quote class=muted></div><label>'+t('destination')+'<select name="title">'+labels.map((v,i)=>'<option value="'+v+'">'+t(destKeys[i])+'</option>').join('')+'</select></label>'+btn(t('review')),d=>{
- const usdAmount=Number(d.usd),ethAmount=rate?usdAmount/rate:0,n=Math.round(ethAmount*1e6),fee=s.cfg.mode==='Flat'?s.cfg.fee:Math.round(n*s.cfg.fee/10000);
- if(!(usdAmount>0)||n>available||fee>=n)return error(Error(t('onlyProceeds')));
- pop(t('confirmWithdrawal'),line(t('amount'),contractWorth(n,Math.round(usdAmount*100)))+line(t('fee'),contractWorth(fee))+line(t('net'),contractWorth(n-fee))+sub(esc(destLabel(d.title)))+btn(t('submitRequest')),()=>send('Withdrawal',{amount:(n/1e6).toFixed(6),title:d.title,quote:fee,cents:s.cfg.cents},wallet))
+ const cents=Math.round(Number(d.usd)*100)
+ const ethCents=Math.round(rate*100)
+ const usdAmount=cents/100
+ const n=ethCents?Math.round(cents*1e6/ethCents):0
+ const fee=s.cfg.mode==='Flat'?s.cfg.fee:Math.round(n*s.cfg.fee/10000)
+ if(!(usdAmount>0)||!rate||n>available||fee>=n)return error(Error(t('onlyProceeds')))
+ if(method==='bank'){
+  if(!d.country)return error(Error(t('chooseCountry')))
+  if(!String(d.bank||'').trim()||!String(d.account||'').trim()||!String(d.holder||'').trim())return error(Error(t('payoutDetailsMissing')))
+  if(String(d.swift||'').trim()&&!/^[A-Za-z0-9]{8,11}$/.test(String(d.swift).trim()))return error(Error(t('swiftInvalid')))
+ }else if(!String(d.address||'').trim()||!d.network)return error(Error(t('payoutDetailsMissing')))
+ const detail=method==='bank'
+  ?[t('bankTransfer'),d.country,String(d.bank).trim(),String(d.account).trim(),String(d.holder).trim(),String(d.swift||'').trim(),String(d.note||'').trim()].filter(Boolean).map(esc).join('<br>')
+  :esc(t('cryptoPayout'))+'<br>'+esc(d.network)+'<br>'+esc(String(d.address).trim())
+ pop(t('confirmWithdrawal'),line(t('balancePreview'),contractWorth(available))+line(t('amount'),contractWorth(n,Math.round(usdAmount*100)))+line(t('ethWorthPreview'),(usdAmount/rate).toLocaleString('en-US',{maximumFractionDigits:6})+' ETH')+line(t('fee'),contractWorth(fee))+line(t('net'),contractWorth(n-fee))+'<div class=note>'+detail+'</div>'+btn(t('submitRequest')),()=>send('Withdrawal',{method,usd:usdAmount.toFixed(2),amount:(n/1e6).toFixed(6),quote:fee,cents:s.cfg.cents,country:method==='bank'?d.country:'',bank:d.bank||'',account:d.account||'',holder:d.holder||'',swift:d.swift||'',note:d.note||'',address:method==='crypto'?d.address:'',network:method==='crypto'?d.network:''},wallet))
  })
+ syncPayout()
 }
 function onLangChange(){
  applyI18n()
@@ -274,7 +310,16 @@ function onLangChange(){
 m.addEventListener('input',e=>{
  if(e.target.name==='usd'&&$('quote')){
   const rate=Number(s.cfg?.ethUsd)||0
-  $('quote').textContent=e.target.value&&rate?t('equivalent',{eth:(Number(e.target.value)/rate).toFixed(6)}):''
+  const cents=Math.round(Number(e.target.value)*100)
+  const ethCents=Math.round(rate*100)
+  const available=s.user?.withdrawable||0
+  const bits=[esc(t('balancePreview')+' · '+contractWorth(available))]
+  if(cents>0&&ethCents){
+   const usdAmount=cents/100
+   const eth=Math.round(cents*1e6/ethCents)/1e6
+   bits.push(esc(t('ethWorthPreview')+' · '+usdAmount.toLocaleString('en-US',{style:'currency',currency:'USD'})+' · '+eth.toLocaleString('en-US',{maximumFractionDigits:6})+' ETH'))
+  }
+  $('quote').innerHTML=bits.join('<br>')
  }
  if(e.target.name==='amount'&&$('quote'))$('quote').textContent=e.target.value?t('listingFeeEntered'):''
  if(/^dollars\d+$/.test(e.target.name)){
@@ -283,6 +328,7 @@ m.addEventListener('input',e=>{
  }
 })
 m.addEventListener('change',e=>{
+ if(e.target.id==='payout-method'||e.target.id==='country')syncPayout()
  if(e.target.type==='file'&&/^photo\d+$/.test(e.target.name)&&e.target.files[0]){
   try{checkListingPhotos(e.target.form)}catch(err){error(err);e.target.value=''}
  }
