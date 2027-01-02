@@ -29,8 +29,9 @@ const mark=document.querySelector('.label span');if(mark)mark.innerHTML=coin
 function pageName(){return document.body.dataset.page||'home'}
 function go(path){
  closeSiteNav()
+ if(m&&m.open)m.close()
  const here=location.pathname.endsWith('index.html')?'/':location.pathname
- if(here===path){window.scrollTo(0,0);return}
+ if(here===path){window.scrollTo(0,0);paint();return}
  location.assign(path)
 }
 function home(){go('/')}
@@ -129,7 +130,7 @@ async function refresh(){
  s={...result,joined:!!result.user,works:[...(result.works||[]).map(r=>({img:'/api/image/'+r.id,a:r.name,t:r.title,p:r.amount/1e6,dollars:r.dollars,address:r.stamp.slice(0,10),purchased:r.state==='Sold'})),...collection]};
  s.works.forEach(w=>w.liked=localStorage.getItem('fav-'+w.img)==='1');
  slide=0;render();
- $('notice').textContent='';
+ const note=$('notice');if(note)note.textContent=s.user?'Signed in as '+(s.user.username||s.user.name):'';
 }
 let busy=false;
 async function send(path,data,next=studio){

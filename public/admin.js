@@ -39,7 +39,7 @@ function bind(path,extra={}){
 function login(){
  $('actions').innerHTML=''
  const setup=data.setup
- if(data.user){root.innerHTML='<h1>Artist session active</h1><p>Use a private browser window for admin or sign out here.</p>'+button('Sign out','signout()');return}
+ if(data.user&&!data.user.admin){root.innerHTML='<h1>An artist account is signed in</h1><p>Sign out of that account on this page, then sign in with the admin username and password. No login was changed.</p>'+button('Sign out','signout()','on');return}
  if(setup&&!data.keyReady){root.innerHTML='<h1>Owner setup</h1><p>In Cloudflare, add OWNER_KEY as a Worker secret with at least 20 characters. Deploy and refresh this page.</p>'+button('Refresh','run()');return}
  root.innerHTML='<form id=entry><small>NFT ART HOUSE / ADMIN</small><h1>'+(setup?'Create owner account':'Admin login')+'</h1>'+
  (setup?field('Owner key','key','type=password autocomplete=off')+field('Full Name','name','maxlength=70'):'')+
